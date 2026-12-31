@@ -2,7 +2,7 @@ import { backdrop, birds, windy } from './wall.js';
 import { drawSky } from './sky.js';
 import { drawTitle, titleAction } from './title.js';
 import { drawAlbum, albumAction } from './album.js';
-import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, groundBlast, hurtRim, rain, fog, stormSky, bolt, saucer, crate } from './events.js';
+import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, groundBlast, hurtRim, rain, fog, stormSky, bolt, saucer, crate, plane, floating, hole, geese, aurora, shooting } from './events.js';
 import { drawArmory, armoryAction, prices, names, loadKits, newView, applyPart, skins, pickFinish, buySkin, ammoAction, ammoKeys, buyAmmo, pickAmmo, loadGuns, buyGun, step, takeGun, sendBack, moveGuns, pull, turnTo } from './armory.js';
 import { UNLOCK, goal, losses, levelOf, loadXp, loadMet, need } from './levels.js';
 import { weapon, muzzle, recoil } from './weapon.js';
@@ -38,6 +38,7 @@ let fizz = { x: 0, age: 9 }; // a bomb that came down unharmed
 let hurt = { age: 9 }; // a life was lost
 let pulse = 0; // of the last heart, in seconds since its beat
 let beaten = false; // the record has been announced in this game
+let taught = 0; // how many times an empty weapon came with an explanation, kept in the save
 let warned = 0; // how many bombs came with an explanation, kept in the save
 let plumes = { x: 0, y: 0, age: 9 }; // a bird that was hit
 let blast = { x: 0, y: 0, age: 9 }; // a grenade that went off
@@ -92,6 +93,7 @@ try {
   if(Number.isFinite(data?.peak) && data.peak>=0) peak=data.peak;
   met=loadMet(data,free);
   if(Number.isSafeInteger(data?.warned) && data.warned>=0) warned=data.warned;
+  if(Number.isSafeInteger(data?.taught) && data.taught>=0) taught=data.taught;
   risky=data?.risky===true;
   if(Number.isSafeInteger(data?.dry) && data.dry>=0) dry=Math.min(S.GOLD_WAIT,data.dry);
   if(guns[data?.selected]) S.switchWeapon(sim,data.selected);
@@ -99,7 +101,7 @@ try {
 } catch { persistent=false; }
 
 function save() {
-  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
+  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
   catch { persistent=false; }
 }
 
@@ -341,7 +343,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if(playing && p.x>=PAUSE.x && p.y>=PAUSE.y) return pause();
   if(!playing && p.x>=154 && p.y<26) return mute();
   if(started?p.y>=GROUND_Y:titleAction(p.x*2,p.y*2)==='arms') {
-    if(playing) return; // the armory is reached from the title and after the game
+    if(playing) return void S.reload(sim); // the armory is reached from the title and after the game
     shopping=true;
     view=newView(sim.weapon);
     sound('swap');
@@ -532,6 +534,12 @@ function drawWeather(front) {
   if(sim.over) return;
   inWindow(()=>{
     if(!front && e?.kind==='storm') stormSky(ctx,e,timing(e.kind));
+    if(!front && e?.kind==='aurora') aurora(ctx,e,timing(e.kind),still());
+    if(!front && e?.kind==='stars') shooting(ctx,e);
+    if(!front && e?.kind==='geese') geese(ctx,e);
+    if(!front && e?.kind==='hole') hole(ctx,e,timing(e.kind),still());
+    if(!front && e?.kind==='float') floating(ctx,e,timing(e.kind),still());
+    if(front && e?.kind==='plane') plane(ctx,e,S.TOWED);
     if(!front && e?.kind==='saucer') saucer(ctx,e,timing(e.kind),still());
     if(front && e?.kind==='rain') rain(ctx,e,timing(e.kind),still());
     if(front && e?.kind==='fog') fog(ctx,e,timing(e.kind),still());
@@ -632,7 +640,14 @@ function drawGauges() {
   rect('#48444a',10,281,160,5);
   if(w.heat) rect(hot || sim.heat>.75?'#ff6269':sim.heat>.45?gold:w.color,10,281,Math.round(160*sim.heat),5);
   else rect(w.color,10,281,Math.round(160*(1-sim.cooldown/reload)),5);
-  if(hot) label('SURCHAUFFE',90,289,'#ff6269',1,'center');
+  // One block for each round; they come back one by one while it reloads.
+  const share=160/w.mag, full=sim.reloading>0?Math.floor(w.mag*(1-sim.reloading/w.reload)):S.rounds(sim), few=full<=w.mag/4;
+  for(let i=0;i<w.mag;i++) {
+    const x=10+Math.round(i*share);
+    rect(i>=full?'#48444a':sim.reloading>0?'#9a8f8c':few?'#ff6269':white,x,275,10+Math.round((i+1)*share)-x-1,4);
+  }
+  if(sim.reloading>0) label('RECHARGE',90,289,white,1,'center');
+  else if(hot) label('SURCHAUFFE',90,289,'#ff6269',1,'center');
 }
 // The news of the moment, otherwise the score, quietly.
 function drawPraise() {
@@ -726,7 +741,7 @@ function render(dt) {
     drawWeather(true);
     if(burst) inWorld(()=>drawBurst(ctx,burst));
     inWorld(()=>fireball(ctx,{...blast,x:2*blast.x,y:2*blast.y}));
-    weapon(ctx,sim.weapon,last/1000,shotAge,sim.over?{...aim,drop:900*Math.max(0,crash.age-.15)**2}:aim,kits[sim.weapon],sim.over?[]:sim.bullets,S.WEAPONS[sim.weapon].heat && sim.hot,shots);
+    weapon(ctx,sim.weapon,last/1000,shotAge,sim.over?{...aim,drop:900*Math.max(0,crash.age-.15)**2}:{...aim,drop:70*Math.sin(Math.PI*Math.min(1,sim.reloading/S.WEAPONS[sim.weapon].reload))},kits[sim.weapon],sim.over?[]:sim.bullets,S.WEAPONS[sim.weapon].heat && sim.hot,shots);
     if(shotAge<.22 && !sim.over) {
       const radius=4+Math.round(shotAge*12);
       ctx.globalAlpha=1-shotAge/.22;
@@ -768,7 +783,7 @@ function frame(now) {
       if (trigger && S.WEAPONS[sim.weapon].auto) fire(trigger.p);
       const { x, id, grown } = sim.objects[0] ?? {}, { lives, hits, booms, earned, misses, top, combo, gifts } = sim;
       S.step(sim, S.FIXED_DT);
-      for (const { kind, x, y, small, lost } of sim.news.splice(0)) {
+      for (const { kind, x, y, small, lost, empty } of sim.news.splice(0)) {
         if (kind === 'thing') {
           raised = true;
           continue;
@@ -778,6 +793,12 @@ function frame(now) {
           praise = { title: 'NE TIRE PAS !', note: 'LAISSE-LA TOMBER', color: '#ff6269', age: 0 };
           save();
         }
+        if (kind === 'reload' && empty && taught < 3) {
+          taught++;
+          praise = { title: 'CHARGEUR VIDE', note: 'TOUCHE ICI AVANT', color: gold, age: 0 };
+          save();
+        }
+        if (kind === 'planeHit') tally = { x, y, age: 0, title: 'BANDEROLE !', str: '+' + S.BANNER * sim.pay + ' CR', color: gold };
         if (kind === 'birdHit') {
           plumes = { x, y, age: 0 };
           tally = { x, y, age: 0, title: 'PAUVRE OISEAU !', str: lost ? '-' + lost : 'RATÉ', color: '#ff6269' };

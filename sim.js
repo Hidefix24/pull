@@ -15,21 +15,28 @@ const SUBSTEP = 1 / 120;
 const BULLET_R = 2;
 const RESPAWN = 0.8; // seconds between a lost clay and the next
 export const BONUS = 8; // extra points for the shot that blows a clay up, times `worth` of the object
-// Events trouble the player: one at a time, ever more often. The bomb and the armoured clay take the place of the next clay.
-export const EVENTS = ['wind', 'bird', 'bomb', 'armor', 'rain', 'fog', 'storm', 'saucer', 'crate'];
+// Events trouble the player, help or are only nice to see: one at a time, with a long calm in between. The bomb and the armoured clay take the place of the next clay.
+export const EVENTS = ['wind', 'bird', 'bomb', 'armor', 'rain', 'fog', 'storm', 'saucer', 'crate', 'plane', 'float', 'hole', 'geese', 'aurora', 'stars'];
 // Weather stays below the stratosphere, the bird near the ground. The others come at any height.
 const CLOUDS = 600;
-const HIGHEST = { bird: 150, rain: CLOUDS, fog: CLOUDS, storm: CLOUDS };
+const HIGHEST = { bird: 150, rain: CLOUDS, fog: CLOUDS, storm: CLOUDS, geese: CLOUDS, plane: 900 };
+// Those of the thin air wait for the picture to climb this far, and then go first: one is not up there for long.
+const LOWEST = { aurora: 500, stars: 500, float: 700, hole: 700 };
 export const EVENT_SCORE = 8; // calm before this score
 export const WARN = 1; // seconds of warning before the gust or the bird
 export const WIND = 4; // seconds of gust
-export const LASTS = { wind: WIND, rain: 6, fog: 5, storm: 4, saucer: 3 }; // seconds after the warning
+export const LASTS = { wind: WIND, rain: 6, fog: 5, storm: 4, saucer: 3, float: 5, hole: 4, geese: 7, aurora: 8, stars: 5 }; // seconds after the warning
 export const BOLT = 1.2; // seconds of storm before the lightning, which throws the thing up
 export const CRATE = 20; // credits in the parcel
 const CRATE_R = 11;
+export const BANNER = 15; // credits for the banner behind the plane
+export const TOWED = [26, 36, 46]; // px behind the plane where the banner can be hit
 export const BIRD_LOSS = 5;
 const BIRD_R = 9;
 const RAIN = 1.25; // wet things fall faster
+const FLOAT = 0.35; // share of the weight that is left
+// Things come down faster as the points add up, up to 1.6 times. The climb stays the same, so do the heights.
+export const haste = (s) => 1 + 0.6 * Math.min(1, s.earned / 500);
 // A hit pays more in a row of hits, and when it saves the thing at the last moment. Both add up.
 export const CLOSE = 0.18; // seconds left before the ground
 const CLOSE_GAIN = 3;
@@ -57,23 +64,24 @@ export const altitude = (px) => 100 * (Math.max(0, px) / 1600) ** 2;
 // speed follows the round: shells, then pistol rounds, shot, magnums, rifles, sniper rifles. Even the pistol crosses the field in 0.15 s.
 // heat: what one shot adds. Handguns fire as fast as the finger taps, the automatics as long as it stays down, until they are too hot.
 // The heavy ones have no heat but a long cooldown: the pump, the bolt, the shell.
+// mag: shots before it must be reloaded, which takes `reload` seconds.
 // altitude (km) opens the purchase, price (credits) pays for it. Saves know the weapons by their place here: only add at the end.
 export const WEAPONS = [
-  { id: 'pistol', label: 'BLOK 17', type: 'PISTOLET', speed: 1200, cooldown: 0.1, heat: 0.27, power: 1, lift: 1, points: 1, color: '#ffe66d' },
-  { id: 'rifle', label: 'ARKO 15', type: 'FUSIL AUTO', speed: 1900, cooldown: 0.15, auto: true, heat: 0.22, power: 0.7, lift: 0.9, points: 1, color: '#6ee7ff' },
-  { id: 'revolver', label: 'PITON 357', type: 'REVOLVER', speed: 1500, cooldown: 0.14, heat: 0.4, power: 1.5, lift: 1.4, points: 2, color: '#ff9273' },
-  { id: 'smg', label: 'EMPI 5', type: 'MITRAILLETTE', speed: 1260, cooldown: 0.09, auto: true, heat: 0.14, power: 0.4, lift: 0.75, points: 1, altitude: 5, price: 30, color: '#b6f06a' },
-  { id: 'shotgun', label: 'REMI 87', type: 'FUSIL À POMPE', speed: 1350, cooldown: 0.8, pellets: 6, power: 0.3, lift: 1.6, points: 2, altitude: 12, price: 60, color: '#ffc26e' },
-  { id: 'sniper', label: 'ARTIK 338', type: 'SNIPER', speed: 2800, cooldown: 1.1, power: 1.9, lift: 2.1, points: 3, altitude: 30, price: 120, color: '#d3a6ff' },
-  { id: 'launcher', label: 'MILKY 6', type: 'LANCE-GRENADES', speed: 600, cooldown: 1.3, blast: 14, power: 2.6, lift: 2.6, points: 4, altitude: 80, price: 250, color: '#ff7a5c' },
-  { id: 'heavyPistol', label: 'DUNE EAGLE', type: 'PISTOLET LOURD', speed: 1400, cooldown: 0.1, heat: 0.34, power: 1.3, lift: 1.25, points: 2, altitude: 8, price: 50, color: '#ffd08a' },
-  { id: 'drumGun', label: 'TOMASSON 28', type: 'SULFATEUSE', speed: 1100, cooldown: 0.1, auto: true, heat: 0.12, power: 0.5, lift: 0.8, points: 1, altitude: 18, price: 90, color: '#e0f06a' },
-  { id: 'battleRifle', label: 'KRAK 47', type: 'FUSIL LOURD AUTO', speed: 2000, cooldown: 0.2, auto: true, heat: 0.3, power: 1.1, lift: 1.1, points: 2, altitude: 22, price: 110, color: '#8fd3ff' },
-  { id: 'snub', label: 'SMITTY 38', type: 'REVOLVER COURT', speed: 1200, cooldown: 0.14, heat: 0.35, power: 1.2, lift: 1.15, points: 2, altitude: 4, price: 35, color: '#ffa3b1' },
-  { id: 'doubleBarrel', label: 'LUPA 12', type: 'DOUBLE CANON', speed: 1300, cooldown: 1.05, pellets: 10, power: 0.24, lift: 1.9, points: 3, altitude: 26, price: 130, color: '#ffb05c' },
-  { id: 'marksman', label: 'DRAGO 63', type: 'FUSIL PRÉCIS', speed: 2400, cooldown: 0.5, power: 1.4, lift: 1.6, points: 2, altitude: 20, price: 100, color: '#a9e8c8' },
-  { id: 'heavySniper', label: 'BAROK 82', type: 'SNIPER LOURD', speed: 3300, cooldown: 1.4, power: 3, lift: 3, points: 5, altitude: 110, price: 320, color: '#e39bff' },
-  { id: 'rocket', label: 'ERPÉGÉ 7', type: 'LANCE-ROQUETTES', speed: 720, cooldown: 1.6, blast: 24, power: 4, lift: 3.4, points: 6, altitude: 150, price: 400, color: '#ff5f4a' },
+  { id: 'pistol', label: 'BLOK 17', type: 'PISTOLET', speed: 1200, cooldown: 0.1, mag: 10, reload: 1.2, heat: 0.27, power: 1, lift: 1, points: 1, color: '#ffe66d' },
+  { id: 'rifle', label: 'ARKO 15', type: 'FUSIL AUTO', speed: 1900, cooldown: 0.15, mag: 20, reload: 1.7, auto: true, heat: 0.22, power: 0.7, lift: 0.9, points: 1, color: '#6ee7ff' },
+  { id: 'revolver', label: 'PITON 357', type: 'REVOLVER', speed: 1500, cooldown: 0.14, mag: 6, reload: 1.9, heat: 0.4, power: 1.5, lift: 1.4, points: 2, color: '#ff9273' },
+  { id: 'smg', label: 'EMPI 5', type: 'MITRAILLETTE', speed: 1260, cooldown: 0.09, mag: 25, reload: 1.5, auto: true, heat: 0.14, power: 0.4, lift: 0.75, points: 1, altitude: 5, price: 30, color: '#b6f06a' },
+  { id: 'shotgun', label: 'REMI 87', type: 'FUSIL À POMPE', speed: 1350, cooldown: 0.8, mag: 5, reload: 2, pellets: 6, power: 0.3, lift: 1.6, points: 2, altitude: 12, price: 60, color: '#ffc26e' },
+  { id: 'sniper', label: 'ARTIK 338', type: 'SNIPER', speed: 2800, cooldown: 1.1, mag: 5, reload: 2, power: 1.9, lift: 2.1, points: 3, altitude: 30, price: 120, color: '#d3a6ff' },
+  { id: 'launcher', label: 'MILKY 6', type: 'LANCE-GRENADES', speed: 600, cooldown: 1.3, mag: 6, reload: 2.4, blast: 14, power: 2.6, lift: 2.6, points: 4, altitude: 80, price: 250, color: '#ff7a5c' },
+  { id: 'heavyPistol', label: 'DUNE EAGLE', type: 'PISTOLET LOURD', speed: 1400, cooldown: 0.1, mag: 7, reload: 1.4, heat: 0.34, power: 1.3, lift: 1.25, points: 2, altitude: 8, price: 50, color: '#ffd08a' },
+  { id: 'drumGun', label: 'TOMASSON 28', type: 'SULFATEUSE', speed: 1100, cooldown: 0.1, mag: 40, reload: 2.4, auto: true, heat: 0.12, power: 0.5, lift: 0.8, points: 1, altitude: 18, price: 90, color: '#e0f06a' },
+  { id: 'battleRifle', label: 'KRAK 47', type: 'FUSIL LOURD AUTO', speed: 2000, cooldown: 0.2, mag: 15, reload: 1.8, auto: true, heat: 0.3, power: 1.1, lift: 1.1, points: 2, altitude: 22, price: 110, color: '#8fd3ff' },
+  { id: 'snub', label: 'SMITTY 38', type: 'REVOLVER COURT', speed: 1200, cooldown: 0.14, mag: 5, reload: 1.6, heat: 0.35, power: 1.2, lift: 1.15, points: 2, altitude: 4, price: 35, color: '#ffa3b1' },
+  { id: 'doubleBarrel', label: 'LUPA 12', type: 'DOUBLE CANON', speed: 1300, cooldown: 0.4, mag: 2, reload: 1.9, pellets: 10, power: 0.24, lift: 1.9, points: 3, altitude: 26, price: 130, color: '#ffb05c' },
+  { id: 'marksman', label: 'DRAGO 63', type: 'FUSIL PRÉCIS', speed: 2400, cooldown: 0.5, mag: 8, reload: 1.7, power: 1.4, lift: 1.6, points: 2, altitude: 20, price: 100, color: '#a9e8c8' },
+  { id: 'heavySniper', label: 'BAROK 82', type: 'SNIPER LOURD', speed: 3300, cooldown: 1.4, mag: 4, reload: 2.3, power: 3, lift: 3, points: 5, altitude: 110, price: 320, color: '#e39bff' },
+  { id: 'rocket', label: 'ERPÉGÉ 7', type: 'LANCE-ROQUETTES', speed: 720, cooldown: 1.6, mag: 1, reload: 2, blast: 24, power: 4, lift: 3.4, points: 6, altitude: 150, price: 400, color: '#ff5f4a' },
 ];
 
 // What the guns can be loaded with, each better at one thing and worse at another. The numbers multiply those of the weapon.
@@ -97,16 +105,16 @@ export function loaded(wi, ammo = 'normal') {
 // tough: how many times the damage of the plaster clay it stands. reach: height in px it can climb to just before it blows up.
 // worth: how many times the bonus for blowing it up. ring: pitch of its sound when hit, none for what does not ring.
 export const LEVELS = [
-  { id: 'clay', label: 'PLÂTRE', from: 0, tough: 2, worth: 1, reach: 290 },
-  { id: 'bottle', label: 'BOUTEILLE À LA MER', from: 50, tough: 2.6, worth: 2, reach: 400, ring: 2.6 },
-  { id: 'can', label: 'SARDINES', from: 120, tough: 3.4, worth: 3, reach: 600, ring: 1.3 },
-  { id: 'brick', label: 'BRIQUE', from: 220, tough: 4.5, worth: 4, reach: 800 },
-  { id: 'pot', label: 'MARMITE', from: 350, tough: 6, worth: 5, reach: 1000, ring: 0.8 },
-  { id: 'extinguisher', label: 'EXTINCTEUR', from: 520, tough: 8, worth: 7, reach: 1250, ring: 1.1 },
-  { id: 'fridge', label: 'FRIGO', from: 750, tough: 11, worth: 9, reach: 1500, ring: 0.9 },
-  { id: 'safe', label: 'COFFRE-FORT', from: 1050, tough: 15, worth: 12, reach: 1800, ring: 0.7 },
-  { id: 'anvil', label: 'ENCLUME', from: 1500, tough: 21, worth: 16, reach: 2200, ring: 0.6 },
-  { id: 'meteorite', label: 'MÉTÉORITE', from: 2100, tough: 30, worth: 24, reach: 3000, ring: 0.45 },
+  { id: 'clay', label: 'PLÂTRE', from: 0, tough: 3, worth: 1, reach: 290 },
+  { id: 'bottle', label: 'BOUTEILLE À LA MER', from: 50, tough: 3.9, worth: 2, reach: 400, ring: 2.6 },
+  { id: 'can', label: 'SARDINES', from: 120, tough: 5.1, worth: 3, reach: 600, ring: 1.3 },
+  { id: 'brick', label: 'BRIQUE', from: 220, tough: 6.8, worth: 4, reach: 800 },
+  { id: 'pot', label: 'MARMITE', from: 350, tough: 9, worth: 5, reach: 1000, ring: 0.8 },
+  { id: 'extinguisher', label: 'EXTINCTEUR', from: 520, tough: 12, worth: 7, reach: 1250, ring: 1.1 },
+  { id: 'fridge', label: 'FRIGO', from: 750, tough: 16.5, worth: 9, reach: 1500, ring: 0.9 },
+  { id: 'safe', label: 'COFFRE-FORT', from: 1050, tough: 22.5, worth: 12, reach: 1800, ring: 0.7 },
+  { id: 'anvil', label: 'ENCLUME', from: 1500, tough: 31.5, worth: 16, reach: 2200, ring: 0.6 },
+  { id: 'meteorite', label: 'MÉTÉORITE', from: 2100, tough: 45, worth: 24, reach: 3000, ring: 0.45 },
 ].map((t, level) => ({ ...t, level }));
 // The others of a level are worth the same as its first. Saves know all of them by their id: only add at the end.
 export const THINGS = [...LEVELS, ...[
@@ -175,6 +183,8 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     cooldown: 0,
     heat: 0, // of the automatic weapon, 0 to 1
     hot: false, // locked by the heat
+    left: {}, // rounds left in each weapon, by its index; full when not listed
+    reloading: 0, // seconds before the weapon in the hand is full again
     spawnTimer: 0.5,
     objects: [],
     bullets: [],
@@ -185,6 +195,7 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     events,
     event: null,
     lastEvent: null,
+    past: [], // kinds that already came: each waits until all others had their turn
     eventTimer: null, // starts to run at EVENT_SCORE
     cam: 0, // how far the picture has climbed, in px. Clays live in the world, bullets and taps on the screen.
     top: 0, // greatest height a shot has sent a clay to, in px
@@ -197,7 +208,18 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
 }
 
 export function switchWeapon(s, wi) {
-  if (wi >= 0 && wi < WEAPONS.length) s.weapon = wi;
+  if (!(wi >= 0 && wi < WEAPONS.length)) return;
+  if (wi !== s.weapon) s.reloading = 0;
+  s.weapon = wi;
+}
+
+export const rounds = (s) => s.left[s.weapon] ?? WEAPONS[s.weapon].mag;
+// By hand at any time, by itself once empty.
+export function reload(s) {
+  if (s.over || s.reloading > 0 || rounds(s) >= WEAPONS[s.weapon].mag) return false;
+  s.reloading = WEAPONS[s.weapon].reload;
+  s.news.push({ kind: 'reload', x: W / 2, empty: !rounds(s) });
+  return true;
 }
 
 export function shoot(s, x, y, origin = MUZZLE) {
@@ -208,6 +230,10 @@ export function shoot(s, x, y, origin = MUZZLE) {
   if (!len) return null;
   const w = loaded(s.weapon, s.ammo);
   if (w.heat && s.hot) return null;
+  if (s.reloading > 0 || !rounds(s)) {
+    reload(s); // put down while it was empty
+    return null;
+  }
   // The first pellet flies straight, the others around it.
   const shot = s.nextId++;
   const pellets = Array.from({ length: w.pellets ?? 1 }, (_, i) => {
@@ -231,6 +257,8 @@ export function shoot(s, x, y, origin = MUZZLE) {
     s.heat = Math.min(1, s.heat + w.heat);
     s.hot = s.heat >= 1;
   }
+  s.left[s.weapon] = rounds(s) - 1;
+  if (!rounds(s)) reload(s);
   return pellets[0];
 }
 
@@ -279,10 +307,22 @@ function spawnObject(s) {
   s.dry = s.objects.at(-1).gold ? 0 : s.dry + 1;
 }
 
-// Seconds from one event to the next: 9 to 12 at first, 4 to 6 from 80 points on.
-export function eventGap(score, luck) {
-  const k = Math.max(0, Math.min(1, (score - EVENT_SCORE) / (80 - EVENT_SCORE)));
-  return 9 - 5 * k + luck * (3 - k);
+// Seconds of calm after an event.
+export const eventGap = (luck) => 15 + 10 * luck;
+
+// Like cards from a pack: what already came waits for the rest of what can come at this height.
+function drawEvent(s) {
+  const can = EVENTS.filter((k) => s.cam <= (HIGHEST[k] ?? Infinity) && s.cam >= (LOWEST[k] ?? 0));
+  let pool = can.filter((k) => !s.past.includes(k));
+  if (!pool.length) {
+    s.past = s.past.filter((k) => !can.includes(k));
+    pool = can.filter((k) => k !== s.lastEvent);
+  }
+  const high = pool.filter((k) => LOWEST[k]);
+  if (high.length) pool = high;
+  const kind = pool[Math.floor(s.rng() * pool.length)];
+  s.past.push(kind);
+  return (s.lastEvent = kind);
 }
 
 function runEvents(s, h) {
@@ -290,14 +330,12 @@ function runEvents(s, h) {
     if (s.score < EVENT_SCORE) return;
     s.eventTimer = 1;
   }
-  s.eventTimer -= h;
   const e = s.event;
   if (!e) {
+    s.eventTimer -= h;
     if (s.eventTimer > 0) return;
-    const others = EVENTS.filter((k) => k !== s.lastEvent && s.cam <= (HIGHEST[k] ?? Infinity));
-    const kind = others[Math.floor(s.rng() * others.length)];
-    s.eventTimer = eventGap(s.score, s.rng());
-    s.lastEvent = kind;
+    const kind = drawEvent(s);
+    s.eventTimer = eventGap(s.rng()); // runs once this one is over
     s.event = { kind, age: 0 };
     if (kind === 'bomb' || kind === 'armor') {
       s.event.waiting = true; // announced by its launch
@@ -308,7 +346,8 @@ function runEvents(s, h) {
       s.event.x = s.event.dir > 0 ? -14 : W + 14;
       s.event.y = 65 + s.rng() * 75;
     } else if (kind === 'saucer') s.event.x = 50 + s.rng() * 80;
-    else if (kind === 'crate') {
+    else if (kind === 'hole') s.event.x = s.event.dir > 0 ? W - 24 : 24;
+    else if (kind === 'crate' || kind === 'plane') {
       // On the picture, not in the world: it can be reached wherever the thing is.
       s.event.x = s.event.dir > 0 ? -14 : W + 14;
       s.event.y = 60 + s.rng() * 70;
@@ -332,6 +371,13 @@ function runEvents(s, h) {
       o.vy += (Math.min(o.vy, -170) - o.vy) * 6 * h - GRAVITY * h; // its beam carries the weight too
       o.vx += ((e.x - o.x) * 3 - o.vx) * 4 * h;
     }
+  } else if (e.kind === 'float') {
+    if (e.age >= WARN && free && o.vy > 90) o.vy += (90 - o.vy) * 3 * h; // what fell fast is caught softly
+  } else if (e.kind === 'hole') {
+    if (e.age >= WARN && free) o.vx = Math.max(-130, Math.min(130, o.vx + Math.sign(e.x - o.x) * 240 * h));
+  } else if (e.kind === 'plane') {
+    e.x += e.dir * 36 * h;
+    if (e.x < -70 || e.x > W + 70) s.event = null;
   } else if (e.kind === 'crate') {
     e.x += e.dir * 34 * h;
     if (e.x < -20 || e.x > W + 20) s.event = null;
@@ -448,6 +494,11 @@ function substep(s, h) {
 
   s.heat = Math.max(0, s.heat - COOLING * h);
   if (!s.heat) s.hot = false;
+  if (s.reloading > 0 && (s.reloading = Math.max(0, s.reloading - h)) < 1e-9) {
+    s.reloading = 0;
+    delete s.left[s.weapon];
+    s.news.push({ kind: 'loaded', x: W / 2 });
+  }
 
   if (s.events) runEvents(s, h);
 
@@ -459,7 +510,8 @@ function substep(s, h) {
 
   for (let i = s.objects.length - 1; i >= 0; i--) {
     const o = s.objects[i];
-    o.vy = Math.min(FALL, o.vy + GRAVITY * (s.event?.kind === 'rain' && s.event.age >= WARN ? RAIN : 1) * h);
+    const e = s.event?.age >= WARN ? s.event.kind : null, k = o.vy > 0 ? haste(s) : 1;
+    o.vy = Math.min(FALL * k, o.vy + GRAVITY * k * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
     o.x += o.vx * h;
     o.y += o.vy * h;
     if (o.x < o.r) {
@@ -536,6 +588,17 @@ function substep(s, h) {
         s.spared = b.shot; // its other pellets are no miss
         s.event = null;
         s.news.push({ kind: 'crateHit', x: e.x, y: e.y - s.cam });
+        s.bullets.splice(i, 1);
+        continue;
+      }
+    }
+    if (e?.kind === 'plane' && !e.paid) {
+      const at = TOWED.map((d) => segCircleT(ax, ay, bx, by, e.x - e.dir * d, e.y, 7 + BULLET_R)).filter((t) => t >= 0);
+      if (at.length && Math.min(...at) < hitT) {
+        e.paid = true;
+        s.gifts += BANNER;
+        s.spared = b.shot;
+        s.news.push({ kind: 'planeHit', x: e.x - e.dir * TOWED[1], y: e.y - s.cam });
         s.bullets.splice(i, 1);
         continue;
       }

@@ -240,7 +240,25 @@ export function play(bus,name,{weapon:index=0,silencer=false,streak=1,pan=0,reco
     for(let i=0;i<9;i++) tone(i*.4,i%2?620:480,i%2?480:620,.4,.1);
   } else if(name==='crate') {
     [880,1175].forEach((f,i)=>tone(i*.13,f,f,.16,.13,'triangle'));
-  } else if(name==='crateHit') {
+  } else if(name==='reload') {
+    // The magazine drops out.
+    tick(0,1500,.3); air(.03,'bandpass',1700,900,.09,.5,1.5); tick(.13,800,.22);
+  } else if(name==='loaded') {
+    // It clicks in, then the slide runs home.
+    tick(0,1100,.34); tick(.09,2300,.4);
+  } else if(name==='plane') {
+    for(let i=0;i<24;i++) tone(i*.09,112,98,.1,.13*Math.sin(Math.PI*(i+1)/25),'sawtooth');
+  } else if(name==='float') {
+    [392,523,659,880].forEach((f,i)=>tone(i*.22,f,f*1.02,1.1,.09));
+  } else if(name==='hole') {
+    tone(0,190,38,2.4,.45); air(0,'bandpass',900,140,2.4,.6,1.2,.5);
+  } else if(name==='geese') {
+    for(const [at,f] of [[0,430],[.22,390],[.62,450],[.8,400],[1.3,420]]) { tone(at,f,f*.8,.12,.09,'sawtooth'); air(at,'bandpass',1000,800,.11,.14,4); }
+  } else if(name==='aurora') {
+    [523,784,1175].forEach((f,i)=>tone(i*.35,f,f*1.005,2,.06));
+  } else if(name==='stars') {
+    for(let i=0;i<7;i++) tone(i*.28,2600-i*120,1500,.3,.05);
+  } else if(name==='crateHit' || name==='planeHit') {
     [1047,1319,1568,2093].forEach((f,i)=>tone(i*.06,f,f,.24,.14,'triangle'));
   } else if(name==='close') {
     // Saved at the last moment: a quick breath upwards, then a clear bell.

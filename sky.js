@@ -30,8 +30,9 @@ const sprites={
   satellite:['bcbcbc  ww  cbcbcb','cbcbcb oooo bcbcbc','bcbcbcdoyyodcbcbcb','cbcbcb oooo bcbcbc','bcbcbc  gg  cbcbcb','        d         ','       www        '],
   station:['bcb bcb          bcb bcb','cbc cbc          cbc cbc','bcb bcb   wwww   bcb bcb','cbc cbc   wggw   cbc cbc','ddddddddddddddddddddddddd','bcb bcb wwwwwwww bcb bcb','cbc cbc wgwggwgw cbc cbc','bcb bcb   oooo   bcb bcb','cbc cbc    ww    cbc cbc'],
 };
-function sprite(ctx,name,x,y,k=2) {
-  sprites[name].forEach((row,j)=>{ for(let i=0;i<row.length;i++) if(row[i]!==' ') { ctx.fillStyle=colors[row[i]]; ctx.fillRect(Math.round(x)+i*k,Math.round(y)+j*k,k,k); } });
+// flip: the other way round.
+export function sprite(ctx,name,x,y,k=2,flip=false) {
+  sprites[name].forEach((line,j)=>{ const row=flip?[...line].reverse():line; for(let i=0;i<row.length;i++) if(row[i]!==' ') { ctx.fillStyle=colors[row[i]]; ctx.fillRect(Math.round(x)+i*k,Math.round(y)+j*k,k,k); } });
 }
 // What there is to meet on the way: height in game pixels, place, and speed across.
 const sights=[['balloon',330,250,4],['plane',560,20,34],['probe',900,70,-3],['satellite',1500,40,14],['station',2150,200,-9],['satellite',2900,90,18]];

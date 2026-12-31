@@ -1,5 +1,7 @@
 // What the events look like: leaves in the wind, the bird, the fuse of the bomb. All in canvas pixels.
 import { fill } from './weapon.js';
+import { text } from './type.js';
+import { sprite } from './sky.js';
 
 const smooth=k=>{ const t=Math.max(0,Math.min(1,k)); return t*t*(3-2*t); };
 
@@ -212,4 +214,72 @@ export function crate(c,{x,y,age}) {
   c.fillStyle='#1b1d2c'; c.fillRect(cx-1,cy-12,2,12);
   c.fillRect(cx-14,cy-2,28,24); c.fillStyle='#d9951f'; c.fillRect(cx-12,cy,24,20); c.fillStyle='#ffc644'; c.fillRect(cx-12,cy,24,6);
   c.fillStyle='#8f2a4a'; c.fillRect(cx-3,cy,6,20); c.fillRect(cx-12,cy+8,24,4);
+}
+// An aeroplane with a banner in tow: hit the banner for credits. `towed`: how far behind it hangs, in game pixels.
+export function plane(c,{x,y,dir,age,paid},towed) {
+  const cx=2*Math.round(x), cy=2*Math.round(y);
+  if(!paid) {
+    const from=cx-dir*2*(towed[0]-7), to=cx-dir*2*(towed.at(-1)+7), left=Math.min(from,to), wide=Math.abs(to-from);
+    c.fillStyle='#1b1d2c';
+    c.fillRect(Math.min(from,cx-dir*24),cy,Math.abs(from-cx+dir*24),2);
+    for(let i=0;i<wide;i+=2) {
+      const wave=2*Math.round(1.2*Math.sin(i*.09-age*7*dir));
+      c.fillStyle='#1b1d2c'; c.fillRect(left+i,cy-11+wave,2,22);
+      c.fillStyle='#cf3c3a'; c.fillRect(left+i,cy-9+wave,2,18);
+    }
+    text(c,'PULL !',left+wide/2,cy-5,2,'#fff4d7','center');
+  }
+  sprite(c,'plane',cx-26,cy-8,2,dir<0);
+}
+// Without weight: dust that hangs in the air and rises.
+export function floating(c,{age},{warn,lasts},still) {
+  const k=presence(age,warn,lasts);
+  for(let i=0;i<60;i++) {
+    const y=540-((i*97+i*i*53+(still?0:age*(14+i%5*6)))%560), x=(i*137+i*i*29)%360+(still?0:8*Math.sin(age+i));
+    c.globalAlpha=k*(i%3?.45:.8); c.fillStyle=i%4?'#9fe0ff':'#fffbe0';
+    c.fillRect(2*Math.round(x/2),2*Math.round(y/2),i%3?2:4,i%3?2:4);
+  }
+  c.globalAlpha=1;
+}
+// A black hole at the side: what is bright turns around it and falls in.
+export function hole(c,{x,age},{warn,lasts},still) {
+  const k=presence(age,warn,lasts), cx=2*Math.round(x), cy=190, turn=still?0:age;
+  for(let i=0;i<110;i++) {
+    const t=(i*.137+i*i*.0713+turn*.45)%1, r=(28+110*(1-t)**1.6)*k, a=i*2.4+turn*1.6+4*t;
+    c.globalAlpha=k*Math.min(1,t*2.2); c.fillStyle=t>.75?'#fffbe0':t>.5?'#ffcb57':t>.25?'#ef6a5a':'#8d4fd0';
+    c.fillRect(2*Math.round((cx+Math.cos(a)*r)/2),2*Math.round((cy+Math.sin(a)*r*.55)/2),t>.6?4:2,2);
+  }
+  c.globalAlpha=1;
+  const disc=(r,color)=>{ c.fillStyle=color; for(let j=-r;j<r;j+=2) { const h=2*Math.round(Math.sqrt(Math.max(0,r*r-(j+1)**2))/2); c.fillRect(cx-h,cy+j,2*h,2); } };
+  if(k>.1) { disc(2*Math.round(11*k),'#ffcb57'); disc(2*Math.round(10*k),'#05040a'); }
+}
+// Seven geese in a V, far away.
+export function geese(c,{age,dir}) {
+  for(let i=0;i<7;i++) {
+    const row=Math.ceil(i/2), side=i%2?1:-1, x=dir>0?-20+age*62-row*17:380-age*62+row*17, y=96+side*row*9+4*Math.sin(age*1.3+i), beat=Math.sin(age*7+i*.8);
+    c.fillStyle='#1b1d2c';
+    c.fillRect(2*Math.round((x-5)/2),2*Math.round(y/2),12,2);
+    c.fillRect(2*Math.round((x+dir*7)/2),2*Math.round(y/2)-2,4,2);
+    for(const s of [-1,1]) for(let j=1;j<4;j++) c.fillRect(2*Math.round((x+s*j*2)/2),2*Math.round((y-j*2.4*beat)/2),4,2);
+  }
+}
+// Curtains of light over the stars.
+export function aurora(c,{age},{warn,lasts},still) {
+  const k=presence(age,warn,lasts), t=still?0:age;
+  for(const [base,low,high,speed] of [[70,'#5dffb0','#3aa0d8',.5],[120,'#b07cff','#ef6ab0',-.35]])
+    for(let x=0;x<360;x+=4) {
+      const y=base+24*Math.sin(x*.016+t*speed)+9*Math.sin(x*.045-t*speed*2), tall=70+26*Math.sin(x*.03+t*.7);
+      for(let j=0;j<5;j++) { c.globalAlpha=k*.3*(1-j/5)*(.7+.3*Math.sin(x*.11+t)); c.fillStyle=j<2?low:high; c.fillRect(x,2*Math.round((y-j*tall/5)/2),4,2*Math.ceil(tall/10)); }
+    }
+  c.globalAlpha=1;
+}
+// A shower of shooting stars.
+export function shooting(c,{age,dir}) {
+  for(let i=0;i<16;i++) {
+    const t=age-.3-i*.28;
+    if(t<0 || t>.8) continue;
+    const x=(i*131)%360-dir*80+dir*t*260, y=20+(i*67)%190+t*130;
+    for(let j=0;j<16;j++) { c.globalAlpha=(1-j/16)*(1-t/.8); c.fillStyle=j<3?'#fffbe0':'#9fc8ff'; c.fillRect(2*Math.round((x-dir*j*5)/2),2*Math.round((y-j*2.5)/2),j<3?4:2,2); }
+  }
+  c.globalAlpha=1;
 }

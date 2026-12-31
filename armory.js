@@ -77,8 +77,8 @@ export function buyGun(index,guns,credits,top) {
 }
 // For one shot, all pellets on the clay: the share it breaks off on average in percent, and the push with the pistol at 100.
 export const damage=({power,burn=0,pellets=1})=>Math.round(26*(power+burn)*pellets);
-// Shots in a second that it can keep up without getting too hot.
-export const rate=({cooldown,heat})=>Math.min(1/cooldown,heat?COOLING/heat:Infinity);
+// Shots in a second that it can keep up: without getting too hot, and with the time to reload.
+export const rate=({cooldown,heat,mag,reload})=>mag/((mag-1)/Math.min(1/cooldown,heat?COOLING/heat:Infinity)+reload);
 export const push=({lift,pellets=1})=>Math.round(100*lift+7*(pellets-1));
 // The table of a gun: name of the row, value, colour, what it means for the player who touches it. Each bar is measured against the best of all guns.
 const comma=n=>n.toFixed(1).replace('.',',');
@@ -86,7 +86,7 @@ export const sheet=[
   ['DÉGÂTS',damage,'#ff9273',['CE QU’UN TIR CASSE EN MOYENNE.','À 50, IL FAUT ENVIRON DEUX TIRS','POUR CASSER LE DISQUE DE PLÂTRE.']],
   ['POUSSÉE',push,'#6ee7ff',['FORCE QUI RENVOIE L’OBJET.','PLUS ELLE EST HAUTE, PLUS IL','MONTE. LE BLOK 17 VAUT 100.']],
   ['VITESSE',w=>w.speed,'#ffcf68',['VITESSE DE LA BALLE.','PLUS ELLE EST RAPIDE, MOINS','TU DOIS VISER EN AVANCE.']],
-  ['CADENCE',rate,'#93ebc0',['TIRS PAR SECONDE SANS','SURCHAUFFE. PLUS ELLE EST','HAUTE, PLUS TU TIRES VITE.'],comma],
+  ['CADENCE',rate,'#93ebc0',['TIRS PAR SECONDE, RECHARGE','COMPRISE. PLUS ELLE EST HAUTE,','PLUS TU TIRES VITE.'],comma],
   ['POINTS',w=>w.points,'#d3a6ff',['POINTS GAGNÉS À CHAQUE TOUCHE.','TU REÇOIS AUTANT DE CRÉDITS','POUR ACHETER DES ARMES.']]
 ].map(([name,of,color,help,show=String])=>({name,of,color,help,show,most:Math.max(...WEAPONS.map(of))}));
 export const step=(gun,by)=>order[(order.indexOf(gun)+by+order.length)%order.length];
