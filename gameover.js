@@ -49,7 +49,7 @@ function word(c,str,y,color,p) {
   text(c,str,CX,at,8,color,'center');
 }
 
-export function drawGameOver(c,age,{score,won,best,record,high,next}) {
+export function drawGameOver(c,age,{score,won,best,record,high,next,why}) {
   const t=calm.matches?9:age;
   if(!shards) build();
   c.save();
@@ -88,6 +88,7 @@ export function drawGameOver(c,age,{score,won,best,record,high,next}) {
     text(c,digits,CX,y-15,k,cream,'center');
   }
   if(t>REPLAY) {
+    text(c,why,CX,154,2,cream,'center');
     text(c,record?'NOUVEAU RECORD !':'RECORD '+best,CX,332,3,record?gold:cream,'center');
     text(c,[won && '+'+won+' CR',high].filter(Boolean).join(' · '),CX,353,2,gold,'center');
     if(next.to) {

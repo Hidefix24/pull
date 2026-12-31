@@ -41,6 +41,8 @@ export const untilGround = (o) => (o.vy > 0 ? (LAND_Y - o.r - o.y) / o.vy : Infi
 export const isClose = (o) => o.kind !== 'bomb' && untilGround(o) <= CLOSE;
 export const GOLD = 30; // credits for blowing up a golden thing
 const GOLD_ODDS = 1 / 20;
+export const GOLD_WAIT = 30; // things in a row without gold, from one game to the next; the one after is golden for sure
+export const goldWithin = (dry) => GOLD_WAIT + 1 - dry; // how many more throws at most, that one included
 export const COOLING = 0.6; // heat lost per second; at 1 the barrel locks until it is cold again
 const LAUNCH = 1.1; // seconds a new clay takes to fly from beside us to its full distance
 
@@ -152,7 +154,7 @@ function mulberry32(a) {
   };
 }
 
-export function createSim(seed = 1, { spawning = true, events = true, thing = 0 } = {}) {
+export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0 } = {}) {
   return {
     rng: mulberry32(seed),
     spawning,
@@ -161,7 +163,12 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0 
     fresh: false, // the level rose and no thing of it was thrown yet
     t: 0,
     score: 0,
-    lives: START_LIVES,
+    risky,
+    lives: risky ? 1 : START_LIVES,
+    pay: risky ? 2 : 1, // credits for one point, and times the gifts
+    dropped: 0, // lives lost on the ground
+    bombed: 0, // lives lost to a bomb
+    dry, // things thrown since the last golden one
     over: false,
     weapon: 0,
     ammo: 'normal', // key of AMMO
@@ -264,10 +271,12 @@ function spawnObject(s) {
     launch: LAUNCH,
     kind: special,
     thing: special ? 0 : drawThing(s, s.fresh),
-    gold: !special && s.rng() < GOLD_ODDS && !opening,
+    gold: !special && ((s.rng() < GOLD_ODDS && !opening) || s.dry >= GOLD_WAIT),
     flash: 0,
   });
-  if (!special) s.fresh = false;
+  if (special) return;
+  s.fresh = false;
+  s.dry = s.objects.at(-1).gold ? 0 : s.dry + 1;
 }
 
 // Seconds from one event to the next: 9 to 12 at first, 4 to 6 from 80 points on.
@@ -355,6 +364,7 @@ function bounce(s, o, b, x, y) {
     s.objects.splice(s.objects.indexOf(o), 1);
     s.spawnTimer = RESPAWN;
     s.lives -= 1;
+    s.bombed += 1;
     s.combo = 0;
     if (s.lives <= 0) s.over = true;
     s.news.push({ kind: 'bombHit', x: o.x, y: o.y });
@@ -479,6 +489,7 @@ function substep(s, h) {
         continue;
       }
       s.lives -= 1;
+      s.dropped += 1;
       s.combo = 0;
       if (s.lives <= 0) s.over = true;
       if (s.over) return;

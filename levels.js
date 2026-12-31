@@ -34,6 +34,11 @@ export function goal(score,level,best) {
   const left=to-score, what=!next?'RECORD':THINGS.filter(t=>t.level===next.level).length>1?'NOUVEAUX OBJETS':'NOUVEL OBJET';
   return {to,share:score/to,mark:next && best && best<to?best/to:null,note:`ENCORE ${left} POINT${left>1?'S':''} : ${what}`};
 }
+// What took the lives of a game.
+export function losses({dropped,bombed}) {
+  const count=(n,one,many)=>n?n+' '+(n>1?many:one):'';
+  return [count(dropped,'OBJET TOMBÉ','OBJETS TOMBÉS'),count(bombed,'BOMBE TOUCHÉE','BOMBES TOUCHÉES')].filter(Boolean).join(' · ');
+}
 // How far to the next level, 0 to 1.
 export function progress(xp) {
   const level=levelOf(xp);

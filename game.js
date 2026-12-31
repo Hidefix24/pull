@@ -1,9 +1,10 @@
 import { backdrop, birds, windy } from './wall.js';
 import { drawSky } from './sky.js';
 import { drawTitle, titleAction } from './title.js';
+import { drawAlbum, albumAction } from './album.js';
 import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, groundBlast, hurtRim, rain, fog, stormSky, bolt, saucer, crate } from './events.js';
 import { drawArmory, armoryAction, prices, names, loadKits, newView, applyPart, skins, pickFinish, buySkin, ammoAction, ammoKeys, buyAmmo, pickAmmo, loadGuns, buyGun, step, takeGun, sendBack, moveGuns, pull, turnTo } from './armory.js';
-import { UNLOCK, goal, levelOf, loadXp, loadMet, need } from './levels.js';
+import { UNLOCK, goal, losses, levelOf, loadXp, loadMet, need } from './levels.js';
 import { weapon, muzzle, recoil } from './weapon.js';
 import { text, armsRow } from './type.js';
 import { drawGameOver, HOME, REPLAY } from './gameover.js';
@@ -49,6 +50,9 @@ let cream = { age: 9 }; // on the edges of the picture
 let disco = { age: 0, left: 0, glow: 0 }; // the sky of the mirror ball. glow follows left slowly, so that a new hit never makes it flash
 let hold = 0; // the picture stands still for an instant on impact
 let shopping=location.hash==='#armurerie';
+let album=null; // while it is open, the thing picked in it, index in THINGS
+let risky=false; // the mode chosen on the title: one life, twice the credits
+let dry=0; // things thrown since the last golden one, over all games
 let view=newView();
 let drag=null;
 let trigger=null; // the finger held on the field: an automatic weapon keeps firing at it
@@ -88,12 +92,14 @@ try {
   if(Number.isFinite(data?.peak) && data.peak>=0) peak=data.peak;
   met=loadMet(data,free);
   if(Number.isSafeInteger(data?.warned) && data.warned>=0) warned=data.warned;
+  risky=data?.risky===true;
+  if(Number.isSafeInteger(data?.dry) && data.dry>=0) dry=Math.min(S.GOLD_WAIT,data.dry);
   if(guns[data?.selected]) S.switchWeapon(sim,data.selected);
   if(free) save();
 } catch { persistent=false; }
 
 function save() {
-  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
+  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
   catch { persistent=false; }
 }
 
@@ -166,7 +172,7 @@ function start() {
   clearExtras();
   paused=false;
   const selected = sim.weapon;
-  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
+  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry });
   S.switchWeapon(sim, selected);
   started = true;
   aim = {x:90,y:40};
@@ -176,11 +182,11 @@ function start() {
   prevScore = 0;
   prevLives = sim.lives;
   crash.age = fizz.age = plumes.age = blast.age = lightning.age = tally.age = hurt.age = saved.age = row = 9;
-  pulse = 0;
+  pulse = risky ? 0.5 : 0; // the only heart of a risky game does not beat all along
   beaten = false;
   record = false;
   streak = 0;
-  praise = null;
+  praise = risky ? { title: 'MODE RISQUÉ', note: 'CRÉDITS ×2', color: '#ff7662', age: 0 } : null;
   raised = false;
   due = null;
   clay = null;
@@ -324,6 +330,12 @@ canvas.addEventListener('pointerdown', (e) => {
   audio();
   const p = toVirtual(e);
   if(shopping) return !view.open && p.y>=24 && p.y<286?holdWall(p,e):armoryTap(p,e);
+  if(album!==null) {
+    const action=albumAction(p.x*2,p.y*2);
+    if(!action) return;
+    album=action.close?null:action.pick;
+    return sound(action.close?'swap':'tap');
+  }
   if(paused) return pauseTap(pauseAction(p.x*2,p.y*2,settings()));
   const playing=started && !sim.over;
   if(playing && p.x>=PAUSE.x && p.y>=PAUSE.y) return pause();
@@ -337,7 +349,10 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if(!started) {
     const action=titleAction(p.x*2,p.y*2);
-    return action==='play'?start():undefined;
+    if(action==='play') return start();
+    if(action==='album') album=met.at(-1);
+    if(action==='mode') { risky=!risky; save(); }
+    return sound('tap');
   }
   if(sim.over) {
     if(crash.age<=REPLAY) return;
@@ -374,7 +389,8 @@ addEventListener('pointerup', audio); // iPhones only allow sound from here
 addEventListener('keydown', (e) => {
   if(e.repeat) return;
   if(e.key==='Escape') {
-    if(shopping && (view.stat ?? view.ammo)!==null) view.stat=view.ammo=null;
+    if(album!==null) album=null;
+    else if(shopping && (view.stat ?? view.ammo)!==null) view.stat=view.ammo=null;
     else if(shopping && view.open) sendBack(view,view.gun);
     else if(shopping) shopping=false;
     else if(paused) pauseTap('resume');
@@ -382,6 +398,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   audio();
+  if(album!==null) return;
   if(paused && ['p','P',' ','Enter'].includes(e.key)) return pauseTap('resume');
   if(['p','P'].includes(e.key)) { if(started && !sim.over && !shopping) pause(); return; }
   if(['m','M'].includes(e.key)) return mute();
@@ -551,7 +568,7 @@ function drawBonus() {
   if(burst.age>.95 && burst.age%.1<.05) return;
   outlined(burst.bomb?'BOUM !':'EXPLOSION !',x,Math.round(y)-9,1,white);
   outlined(burst.bomb?'-1 VIE':'+'+burst.won,x,Math.round(y),burst.bomb?k-1:k,burst.bomb?'#ff6269':gold);
-  if(burst.gold) outlined('+'+S.GOLD+' CR',x,Math.round(y)+18,1,gold);
+  if(burst.gold) outlined('+'+S.GOLD*sim.pay+' CR',x,Math.round(y)+18,1,gold);
 }
 // The picture jolts with the shot, and again when the revolver hits. What it uncovers keeps its old pixels.
 function jolt() {
@@ -573,7 +590,7 @@ function jolt() {
 // Under the field: nothing may cover the target (asked by the player), so the lives are down here too.
 function drawLives() {
   const heart = [54,127,127,62,28,8];
-  for(let n=0;n<3;n++) for(let j=0;j<6;j++) for(let i=0;i<7;i++)
+  for(let n=0;n<(sim.risky?1:3);n++) for(let j=0;j<6;j++) for(let i=0;i<7;i++)
     if(heart[j] & (1<<i)) rect(n<sim.lives && !(n===0 && sim.lives===1)?'#ff6269':'#534749',10+15*n+2*i,297+2*j,2,2);
   const draw=(x,y,color,part=()=>true)=>{ for(let j=0;j<6;j++) for(let i=0;i<7;i++) if(heart[j] & (1<<i) && part(i,j)) { ctx.fillStyle=color; ctx.fillRect(x+2*i,y+2*j,2,2); } };
   // The last one beats, twice in a row like a real heart.
@@ -638,8 +655,10 @@ function learn(index,points) {
 function announce({id,thing,gold:golden}) {
   const first=!met.includes(thing);
   if(first || raised) due={id,title:S.THINGS[thing].label,note:first?'NOUVEL OBJET !':'PLUS DUR À CASSER'};
-  if(golden) due={id,title:S.THINGS[thing].label+' EN OR',note:'+'+S.GOLD+' CRÉDITS',sound:'gold'};
-  if(first) { met.push(thing); save(); }
+  if(golden) due={id,title:S.THINGS[thing].label+' EN OR',note:'+'+S.GOLD*sim.pay+' CRÉDITS',sound:'gold'};
+  if(first) met.push(thing);
+  dry=sim.dry;
+  save();
   raised=false;
 }
 function tellDue() {
@@ -682,12 +701,13 @@ function drawBar() {
   ctx.restore();
 }
 
-function render() {
+function render(dt) {
   ctx.resetTransform();
   if(shopping) {
     drawArmory(ctx,{hand:sim.weapon,credits,owned,guns,kits,xps:xp,top:peak},view,last/1000);
     return;
   }
+  if(album!==null) return drawAlbum(ctx,{met,picked:album,dry},dt);
   if(started) {
     drawBackground();
     inWindow(()=>{
@@ -718,13 +738,13 @@ function render() {
     }
     jolt();
     if(!sim.over) { hurtRim(ctx,hurt.age); drawLives(); drawPraise(); if(!praise || praise.age>2.4) drawRow(); if(burst) drawBonus(); drawTally(); }
-    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:sim.score+sim.gifts,best,record,high:km(sim.top),next:goal(sim.score,sim.thing,record?0:best)});
+    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:(sim.score+sim.gifts)*sim.pay,why:losses(sim),best,record,high:km(sim.top),next:goal(sim.score,sim.thing,record?0:best)});
     if(sim.over) drawSpeaker();
     else if(paused) drawPause(ctx,settings());
     else drawPauseButton();
     return;
   }
-  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best,peak:km(peak),credits,persistent,met});
+  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best,peak:km(peak),credits,persistent,met,risky});
   ctx.scale(2,2);
   drawSpeaker();
 }
@@ -734,7 +754,7 @@ function frame(now) {
   last = now;
   if(shopping || paused) {
     if(shopping) moveGuns(view,view.gun,dt,calm.matches);
-    render();
+    render(dt);
     requestAnimationFrame(frame);
     return;
   }
@@ -763,7 +783,7 @@ function frame(now) {
           tally = { x, y, age: 0, title: 'PAUVRE OISEAU !', str: lost ? '-' + lost : 'RATÉ', color: '#ff6269' };
           buzz([60, 30, 60]);
         }
-        if (kind === 'crateHit') tally = { x, y, age: 0, title: 'COLIS !', str: '+' + S.CRATE + ' CR', color: gold };
+        if (kind === 'crateHit') tally = { x, y, age: 0, title: 'COLIS !', str: '+' + S.CRATE * sim.pay + ' CR', color: gold };
         if (kind === 'bolt') lightning = { x, y, age: 0 };
         if (kind === 'blast') blast = { x, y, small, age: 0 };
         if (kind === 'bombSafe') {
@@ -811,7 +831,7 @@ function frame(now) {
         streak = 0; // the notes climb again from the bottom for each clay
         sound('launch', { pan: pan(next.x) });
       }
-      if (sim.gifts > gifts) credits += sim.gifts - gifts; // saved below, with the points of the same explosion
+      if (sim.gifts > gifts) credits += (sim.gifts - gifts) * sim.pay; // saved below, with the points of the same explosion
       tellRow(combo);
       acc -= S.FIXED_DT;
     }
@@ -822,7 +842,7 @@ function frame(now) {
       sound('level');
     }
     if (sim.score > prevScore) {
-      credits+=sim.score-prevScore;
+      credits+=(sim.score-prevScore)*sim.pay;
       save();
     }
     if (sim.top > peak && !sim.objects.length) {
@@ -852,7 +872,7 @@ function frame(now) {
   shotAge += dt;
   for (const shot of shots) shot.age += dt;
   shots = shots.filter((shot) => shot.age < 2);
-  if (started && !sim.over && sim.lives === 1) {
+  if (started && !sim.over && sim.lives === 1 && !sim.risky) {
     pulse += dt;
     if (pulse >= 1) {
       pulse %= 1;
@@ -865,7 +885,7 @@ function frame(now) {
   disco.glow = Math.max(0, Math.min(1, disco.glow + (disco.left ? 3 : -3) * dt));
   row += dt;
   for (const past of [saved, lightning, tally, crash, fizz, plumes, blast, hurt, praise, cream]) if (past) past.age += dt;
-  render();
+  render(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame((t) => {

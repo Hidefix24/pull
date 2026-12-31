@@ -6,7 +6,7 @@ import { createClay, advance, drawClay } from './clay.js';
 import { drawLogo } from './logo.js';
 
 const ink='#1a1119', cream='#fff4d7', gold='#ffcb57';
-const PLAY={x:40,y:468,w:280,h:50}, THING={x:40,y:530,w:280,h:44}, ARMS=590;
+const PLAY={x:40,y:468,w:164,h:50}, MODE={x:219,y:468,w:101,h:50}, THING={x:40,y:530,w:280,h:44}, ARMS=590;
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 
 let room=null;
@@ -77,7 +77,7 @@ function word(c,str,x,y,k,[top,body,low],time) {
 const clay=createClay(0);
 const row=THINGS.map((_,i)=>createClay(i,undefined,i));
 let last=0, came=0, struck=0; // came: when the title was last entered
-export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met}) {
+export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,risky}) {
   room??=paint();
   c.drawImage(room,0,0);
   for(const turning of [clay,...met.slice(-3).map(i=>row[i])]) advance(turning,Math.min(.05,Math.max(0,time-last)));
@@ -116,6 +116,13 @@ export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met}
   drawThings(c,met);
   armsRow(c,ARMS,credits);
   if(!persistent) text(c,'SAUVEGARDE IMPOSSIBLE',180,410,2,'#ff9273','center');
+  else if(risky) {
+    c.fillStyle=ink; c.fillRect(28,403,304,21);
+    text(c,'UNE SEULE VIE, CRÉDITS DOUBLÉS',180,410,2,'#ff9273','center');
+  }
+  panel(c,MODE.x,MODE.y,MODE.w,MODE.h);
+  text(c,'MODE',MODE.x+MODE.w/2,MODE.y+7,2,'#c9a57c','center');
+  text(c,risky?'RISQUÉ':'NORMAL',MODE.x+MODE.w/2,MODE.y+28,3,risky?'#ff7662':cream,'center');
   const {x,y,w,h}=PLAY, glow=calm.matches?0:.5+.5*Math.sin(time*3);
   c.globalAlpha=.12+.16*glow;
   c.fillStyle='#ffcb57';
@@ -125,7 +132,7 @@ export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met}
   button(c,x,y,w,h);
   c.fillStyle='#ffe9a8'; c.fillRect(x,y,w,3);
   c.fillStyle='#e8a93a'; c.fillRect(x,y+h-4,w,4);
-  text(c,'JOUER',180,y+13,5,ink,'center');
+  text(c,'JOUER',x+w/2,y+13,5,ink,'center');
 }
 // The last things the player has met. What comes next stays a secret until the score of one game brings it.
 function drawThings(c,met) {
@@ -135,5 +142,5 @@ function drawThings(c,met) {
   if(more) text(c,'?',x+28+44*last.length,y+h/2-10,4,'#8a6d4a','center');
   text(c,met.length+' SUR '+row.length,x+w-12,y+h/2-5,2,cream,'right');
 }
-// Anywhere but on the two lower rows starts the game.
-export const titleAction=(x,y)=>y>=ARMS-6?'arms':y>=THING.y-6?null:'play';
+// Anywhere but on the mode and the two lower rows starts the game.
+export const titleAction=(x,y)=>y>=ARMS-6?'arms':y>=THING.y-6?'album':x>=MODE.x-7 && y>=MODE.y-8?'mode':'play';
