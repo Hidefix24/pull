@@ -11,6 +11,8 @@ import { drawGameOver, overAction, REPLAY } from './gameover.js';
 import { card, send } from './share.js';
 import { drawPause, pauseAction } from './pause.js';
 import { createBus, play } from './sound.js';
+import { createMusic, shuffled, TUNES } from './music.js';
+import { northern, snow, drift, blizzard, herd, sleigh, present } from './north.js';
 import { createClay, strike, advance, drawClay, drawChips, shatter, advanceBurst, drawBurst } from './clay.js';
 import { rampOf } from './things.js';
 import { react, addExtras, advanceExtras, drawExtra, drawCream, drawDisco } from './reactions.js';
@@ -19,7 +21,8 @@ import * as S from './sim.js';
 const { W, H, GROUND_Y } = S;
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const bg = backdrop();
+const painters = { country: backdrop, north: northern }, painted = {};
+const scenery = () => painted[sim.place] ??= painters[sim.place](); // the landscape of this game
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let sim = S.createSim();
 let started = false;
@@ -57,6 +60,7 @@ let disco = { age: 0, left: 0, glow: 0 }; // the sky of the mirror ball. glow fo
 let hold = 0; // the picture stands still for an instant on impact
 let shopping=location.hash==='#armurerie';
 let album=null; // while it is open, the thing picked in it, index in THINGS
+let place=S.PLACES[0].id; // where the next game is played, id in S.PLACES
 let risky=false; // the mode chosen on the title: one life, twice the credits
 let dry=0; // things thrown since the last golden one, over all games
 let view=newView();
@@ -75,6 +79,7 @@ let credits=0;
 let best=0;
 let record=false;
 let muted=false;
+let singing=true; // the music plays
 let buzzing=true; // the phone may vibrate
 let shaking=!calm.matches; // the picture may jolt
 const owned={};
@@ -86,6 +91,7 @@ try {
   free||=data?.free===true;
   if(Number.isSafeInteger(data?.credits) && data.credits>=0) credits=data.credits;
   muted=data?.muted===true;
+  singing=data?.singing!==false;
   buzzing=data?.buzzing!==false;
   if(typeof data?.shaking==='boolean') shaking=data.shaking;
   if(Number.isSafeInteger(data?.best) && data.best>=0) best=data.best;
@@ -100,6 +106,7 @@ try {
   if(Number.isSafeInteger(data?.warned) && data.warned>=0) warned=data.warned;
   if(Number.isSafeInteger(data?.taught) && data.taught>=0) taught=data.taught;
   risky=data?.risky===true;
+  if(S.PLACES.some(p=>p.id===data?.place)) place=data.place;
   if(Number.isSafeInteger(data?.dry) && data.dry>=0) dry=Math.min(S.GOLD_WAIT,data.dry);
   // Whoever has a save has played.
   lessons=!data?S.LESSONS:Number.isSafeInteger(data.lessons) && data.lessons>0?Math.min(S.LESSONS,data.lessons):0;
@@ -108,7 +115,7 @@ try {
 } catch { persistent=false; }
 
 function save() {
-  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,lessons,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
+  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,singing,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,lessons,risky,place,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
   catch { persistent=false; }
 }
 
@@ -123,14 +130,27 @@ new ResizeObserver(([entry]) => {
 
 // --- audio: created on the first gesture, as browsers require ---
 let bus = null;
+let music = null;
+const packs = Object.fromEntries(S.PLACES.map(({ id }) => [id, shuffled(TUNES.filter((t) => (t.place ?? 'country') === id))]));
+const nextTune = () => packs[place]();
 let streak = 0;
 function audio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!bus && AC) {
     bus = createBus(new AC());
     bus.master.gain.value = muted ? 0 : 1;
+    music = createMusic(bus);
+    music.tune = nextTune();
   }
   if (bus && bus.ac.state !== 'running') bus.ac.resume();
+}
+// Calm outside a game, then fuller with every step of the combo. Called for each picture, so a hidden page falls silent by itself.
+function sing() {
+  if(!music) return;
+  const on=singing && !muted && !paused;
+  if(on!==music.on) { if(on) music.play(); else music.stop(); }
+  music.level=started && !sim.over && !shopping?S.comboOf(sim.combo):0;
+  music.tick();
 }
 function sound(name, options) {
   if (bus && !muted) play(bus, name, options);
@@ -159,7 +179,7 @@ function pause() {
   trigger=null;
   sound('tap');
 }
-const settings=()=>[['sound','SON',!muted],...(navigator.vibrate?[['buzz','VIBRATIONS',buzzing]]:[]),['shake','SECOUSSES',shaking]];
+const settings=()=>[['sound','SON',!muted],['music','MUSIQUE',singing],...(navigator.vibrate?[['buzz','VIBRATIONS',buzzing]]:[]),['shake','SECOUSSES',shaking]];
 function pauseTap(id) {
   if(id==='restart') return start();
   if(id==='home') return home();
@@ -168,6 +188,7 @@ function pauseTap(id) {
   if(id==='resume') paused=false;
   if(id==='buzz') { buzzing=!buzzing; buzz(55); }
   if(id==='shake') shaking=!shaking;
+  if(id==='music') singing=!singing;
   save();
   sound('tap');
 }
@@ -181,7 +202,7 @@ function start() {
   clearExtras();
   paused=false;
   const selected = sim.weapon;
-  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons });
+  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons, place });
   was = { credits, peak };
   sent = 9;
   S.switchWeapon(sim, selected);
@@ -204,6 +225,7 @@ function start() {
   burst = null;
   hold = 0;
   sound('start');
+  if(music) { music.tune=nextTune(); music.step=0; }
 }
 function home() {
   keep();
@@ -363,6 +385,11 @@ canvas.addEventListener('pointerdown', (e) => {
     if(action==='play') return start();
     if(action==='album') album=met.at(-1);
     if(action==='mode') { risky=!risky; save(); }
+    if(action==='place') {
+      place=S.PLACES[(S.PLACES.findIndex(p=>p.id===place)+1)%S.PLACES.length].id;
+      save();
+      if(music) { music.tune=nextTune(); music.step=0; }
+    }
     return sound('tap');
   }
   if(sim.over) {
@@ -372,7 +399,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if(action==='again') start();
     else {
       sound('tap');
-      sharing={id:e.pointerId,blob:card({score:sim.score,high:km(sim.top),name:S.WEAPONS[sim.weapon].label,gun:sim.weapon,kit:kits[sim.weapon],backdrop:bg})};
+      sharing={id:e.pointerId,blob:card({score:sim.score,high:km(sim.top),name:S.WEAPONS[sim.weapon].label,gun:sim.weapon,kit:kits[sim.weapon],backdrop:scenery()})};
     }
     return;
   }
@@ -459,16 +486,18 @@ function km(px) {
 const label=(str,x,y,c=white,k=1,align='left')=>text(ctx,str,x,y,k,c,align);
 function drawBackground() {
   ctx.resetTransform();
-  const event=sim.event, force=event?.kind==='wind'?gust(event,{warn:S.WARN,wind:S.WIND}):0;
+  const cold=sim.place==='north', event=sim.event, force=event?.kind==='wind'?gust(event,{warn:S.WARN,wind:S.WIND}):0;
   if(slide()) drawSky(ctx,slide(),last/1000);
   if(slide()<540) {
     ctx.translate(0,slide());
-    if(force) windy(ctx,bg,force,last/1000);
-    else ctx.drawImage(bg,0,0);
-    birds(ctx,last/1000);
+    if(force) windy(ctx,scenery(),force,last/1000);
+    else ctx.drawImage(scenery(),0,0);
+    if(!cold) birds(ctx,last/1000);
+    if(event?.kind==='herd') herd(ctx,event,still());
     ctx.resetTransform();
   }
-  if(force) leaves(ctx,event,force);
+  if(cold && slide()<1200) snow(ctx,still()?0:last/1000,slide()); // none above the clouds
+  if(force) (cold?drift:leaves)(ctx,event,force);
   ctx.scale(2,2);
   rect('#705435',0,270,W,2);
   for(let i=0;i<30;i++) rect(gold,i*6,270,3,1);
@@ -578,6 +607,9 @@ function drawWeather(front) {
     if(front && e?.kind==='rain') rain(ctx,e,timing(e.kind),still());
     if(front && e?.kind==='fog') fog(ctx,e,timing(e.kind),still());
     if(front && e?.kind==='crate') crate(ctx,e);
+    if(front && e?.kind==='blizzard') blizzard(ctx,e,timing(e.kind),S.blow(e),still());
+    if(!front && e?.kind==='sleigh') sleigh(ctx,e,still());
+    if(front && e?.kind==='sleigh') for(const p of e.presents) present(ctx,p,still()?0:e.age);
     if(!front) bolt(ctx,{x:2*lightning.x,y:2*(lightning.y+sim.cam),age:lightning.age});
   });
 }
@@ -806,7 +838,7 @@ function render(dt) {
     else drawPauseButton();
     return;
   }
-  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best,peak:km(peak),credits,persistent,met,risky});
+  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best,peak:km(peak),credits,persistent,met,risky,place:S.PLACES.find(p=>p.id===place)});
   ctx.scale(2,2);
   drawSpeaker();
 }
@@ -814,6 +846,7 @@ function render(dt) {
 function frame(now) {
   const dt = Math.min(Math.max(now - last, 0) / 1000, 0.1);
   last = now;
+  sing();
   if(shopping || paused) {
     if(shopping) moveGuns(view,view.gun,dt,calm.matches);
     render(dt);
@@ -855,6 +888,7 @@ function frame(now) {
           tally = { x, y, age: 0, title: 'PAUVRE OISEAU !', str: lost ? '-' + lost : 'RATÉ', color: '#ff6269' };
           buzz([60, 30, 60]);
         }
+        if (kind === 'presentHit') tally = { x, y, age: 0, title: 'CADEAU !', str: '+' + S.PRESENT * sim.pay + ' CR', color: gold };
         if (kind === 'crateHit') tally = { x, y, age: 0, title: 'COLIS !', str: '+' + S.CRATE * sim.pay + ' CR', color: gold };
         if (kind === 'bolt') lightning = { x, y, age: 0 };
         if (kind === 'blast') blast = { x, y, small, age: 0 };

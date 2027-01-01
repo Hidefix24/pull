@@ -1,10 +1,10 @@
 // The album: everything the player has met, in colour. What is still to come stays a shadow.
 import { text, measure, panel } from './type.js';
-import { THINGS, goldWithin } from './sim.js';
+import { THINGS, PLACES, goldWithin } from './sim.js';
 import { createClay, advance, drawClay } from './clay.js';
 
 const cream='#fff4d7', gold='#ffcb57', mint='#93ebc0', SHADOW='#0d080b';
-const GRID={x:20,y:66,cols:5,w:64,h:68}, BACK={x:40,y:588,w:280,h:42};
+const GRID={x:20,y:66,cols:5,w:64,h:58}, BACK={x:40,y:588,w:280,h:42};
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 
 // In the order the levels bring them; the first of a level before the ones added later.
@@ -19,8 +19,8 @@ export function albumAction(x,y) {
 }
 // What is written under the grid. A shadow keeps its name to itself, but says when it may come.
 export function caption(thing,met) {
-  const {label,from}=THINGS[thing];
-  return {title:met.includes(thing)?label:'???',note:from?`À PARTIR DE ${from} POINTS`:'DÈS LE DÉBUT'};
+  const {label,from,place}=THINGS[thing], when=from?`À PARTIR DE ${from} POINTS`:'DÈS LE DÉBUT';
+  return {title:met.includes(thing)?label:'???',note:place?PLACES.find(p=>p.id===place).label+' · '+when:when};
 }
 
 const still=[];

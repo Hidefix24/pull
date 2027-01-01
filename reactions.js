@@ -88,6 +88,9 @@ const answers={
   meteorite:throws('grumble',null,'ember',7,26,120,[60,200]),
   satellite:throws('beep','AU SECOURS !','ember',2,14,120),
   saucer:escape(throws('beep','?!','ember',3,18,120),'alien'),
+  bauble:throws('sparkle','DRING !','candy',2,12),
+  snowman:throws('splat','BRRR !','puff',4,16,120,[50,150],1.3),
+  plush:throws('quack','COUIC !','sardine',1,7,260),
   egg:({x,y,gone})=>({sound:'chick',extras:gone
     ?[{kind:'chick',x,y,vx:9*inwards(x),vy:42,pull:0,age:0,life:5,seed:0}]
     :many(7,(i,a)=>thrown('drop',x,y,a,18,span(60,130),420,1.2))}),

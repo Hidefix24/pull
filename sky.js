@@ -24,6 +24,9 @@ function cloud(r,tones) {
 // Sprites: one letter per block of two pixels.
 const colors={w:'#fff4d7',g:'#a9b4c6',d:'#4b5570',k:'#161a2b',r:'#e2543f',o:'#ffb23e',b:'#3f79c9',c:'#8fd3ff',n:'#6b4128',y:'#ffe08a'};
 const sprites={
+  deer:['           n  n','          nn nn','           nnn ','          nnnk ','  w       nnnnr',' nnnnnnnnnnn   ','nnnnnnnnnnnn   ',' nnnnnnnnnn    ',' nnwwwwwnnn    ','  nn     nn    ','  n       n    ','  k       k    '],
+  deerRun:['           n  n','          nn nn','           nnn ','          nnnk ','  w       nnnnr',' nnnnnnnnnnn   ','nnnnnnnnnnnn   ',' nnnnnnnnnn    ',' nnwwwwwnnn    ','nn nn  nn nn   ','n   n  n   n   ','k   k k     k  '],
+  sleigh:['       rrr          ','     wrrrrr         ','      wwwwww        ','      yyyky         ','     wwwwww r       ','  nn rwwwwrrr       ','nnnn rrwwrr         ','nnnnnrrrrrrr        ','nnnnnrrrrrrr     rr ','rrrrrrrrrrrr    rr  ','royoyoyoyoyrrrrrrr  ',' rrrrrrrrrrrrrrrr   ',' rrrrrrrrrrrrrr     ','  d    d    d    d  ','dddddddddddddddddd  '],
   balloon:['    rrwwrr    ','  rrrwwwwrrr  ',' rrrrwwwwrrrr ',' rrrrwwwwrrrr ',' rrrrwwwwrrrr ','  rrrwwwwrrr  ','   rrwwwwrr   ','    rrwwrr    ','     d  d     ','     d  d     ','     nnnn     ','     nnnn     '],
   plane:['  bb                       ','  bbb        gg            ','  wwwwwwwwwwwwwwwwwwwwwww  ',' wwwcwcwcwcwcwcwcwcwcwcwkw ','  ggggggwwwwwwwgggggggggg  ','       ggwwww              ','      gggdd                ','     ggg                   '],
   probe:['  wwww  ',' wwwwww ','wwwwwwww','wwwwwwwg','wwwwwwgg',' wwwwgg ','  wwgg  ','   gg   ','   d    ','   d    ','   d    ','  rrr   ','  www   '],

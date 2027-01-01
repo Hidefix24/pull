@@ -185,13 +185,29 @@ const makers=[null,
   // A flying saucer and its pilot.
   ()=>({...built([lathe([[-11,0],[-11,7],[-8,10],[-3,24],[-1,26.4],[1,26],[5,14],[7,11],[7,0]],22),(x,y,z)=>{ const r=Math.hypot(x,z), a=Math.atan2(z,x)/Math.PI*6+20; return y<-8.6?yellow:r>16 && r<21.4 && y>0 && Math.abs(a-Math.round(a))<.24?Math.round(a)%2?yellow:pink:Math.abs(y)<1.2?iron:tin; }],
       [ball(0,8,0,11,11,11,14,8),(x,y,z)=>Math.abs(z)>5 && Math.hypot(Math.abs(x)-3.8,(y-12)*.8)<2.3?jet:y<9?purple:rind]),hurt:[20,14,22],ramp:tin}),
+  // A glass ball off the tree, with stars round its waist.
+  ()=>({...built([ball(0,-3,0,21,21,21,20,14),(x,y,z)=>{ const a=Math.atan2(z,x)/Math.PI*6+12, d=Math.abs(a-Math.round(a)); return Math.abs(Math.abs(y+3)-8.4)<1.1?brass:Math.abs(y+3)<7 && Math.abs(y+3)*.14+d*2.6<.8?white:Math.abs(y+3)>17?brass:red; }],
+      [lathe([[16,0],[16,6],[21,6],[21,0]],12),brass],[slab(ring(0,24,4.4,12),-1.2,1.2,{b:.4,holes:[ring(0,24,2.4,12)]}),brass]),hurt:[61,15,28],ramp:red}),
+  // A snowman, hat, scarf and carrot.
+  ()=>({...built([ball(0,-13,0,13.4,11.6,12.6,14,10),(x,y,z)=>z>8 && Math.abs(x)<1.7 && Math.abs(((y+40)%6)-3)<1.7?jet:white],[ball(0,5,0,9.6,9,9.2,14,10),white],
+      ...[-1,1].map(k=>[ball(3.4*k,7.6,7.8,1.5,1.7,1.5,6,4),jet]),
+      [tilt(lathe([[0,0],[0,2.2],[11,.5],[11,0]],8),-Math.PI/2,1,2),orange].map((p,i)=>i?p:p.map(([x,y,z])=>[x,y+4.6,-z<0?z:-z]).map(([x,y,z])=>[x,y,z+8])),
+      [lathe([[-4.4,0],[-4.4,9.6],[-3.4,10.6],[-1,10.4],[0,8.6],[0,0]],14),red],[box(3,7,-14,-3,7.4,11.6,.8),red],
+      [lathe([[11,0],[11,12],[12.6,12],[12.6,7.8],[23,7.4],[23,0]],14),(x,y)=>y>12.8 && y<15.6?red:jet],
+      ...[-1,1].map(k=>[tilt(box(-.9,.9,0,16,-.9,.9,.2),-1.05*k).map(([x,y,z])=>[x+10*k,y-9,z]),crust])),hurt:[90,110,140],ramp:white}),
+  // A plush penguin with a woolly hat.
+  ()=>({...built([ball(0,-5,0,14.4,17,12.6,16,12),(x,y,z)=>z>2 && Math.hypot(x/10.4,(y+7)/13)<1?white:enamel],
+      [ball(0,11,0,11,10,10.4,14,10),(x,y,z)=>z>2 && Math.hypot((Math.abs(x)-4)/5,(y-10)/6)<1?white:enamel],
+      ...[-1,1].flatMap(k=>[[ball(4*k,12,9.2,1.9,2.4,1.5,8,5),jet],[tilt(ball(0,0,0,3.4,10,5,8,6),.34*k).map(([x,y,z])=>[x+15*k,y-4,z]),enamel],[ball(6.4*k,-22,4,6,2.6,7.6,10,6),orange]]),
+      [ball(0,7.6,11,4,2,4,8,5),orange],
+      [lathe([[15,0],[15,10.6],[18.4,10.6],[18.4,0]],14),white],[lathe([[18,0],[18,9],[23,6.4],[26,2],[26,0]],14),red],[ball(0,27,0,3),white]),hurt:[14,24,56],ramp:enamel}),
 ];
 const made={};
 // A maker that takes no stage is built once: a second build at the first hit would freeze a frame.
 const model=(i,stage=0)=>made[2*i+(makers[i].length&&stage)]??=(()=>{
   const m=makers[i](stage), far=Math.max(...m.tris.map(p=>Math.hypot(...p))), k=Math.min(1,28.4/far); // fits its picture from every side
   return {...m,tris:m.tris.map(p=>p.map(v=>v*k)),ink:(x,y,z,j)=>m.ink(x/k,y/k,z/k,j),ramp:m.ramp.map(hex),inks:new Map(palettes.map(r=>[r,r.map(hex)]))}; })();
-export const rampOf=i=>makers[i]?[null,glass,tin,clay,enamel,red,white,green,iron,rock,shell,cream,rind,yellow,pink,tin,red,tin,white,white,rind,pink,iron,white,orange,red,brass,bronze,enamel,tin][i]:null;
+export const rampOf=i=>makers[i]?[null,glass,tin,clay,enamel,red,white,green,iron,rock,shell,cream,rind,yellow,pink,tin,red,tin,white,white,rind,pink,iron,white,orange,red,brass,bronze,enamel,tin,red,white,enamel][i]:null;
 
 const LIGHT=[-.48,-.72,.5];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];

@@ -258,7 +258,15 @@ export function play(bus,name,{weapon:index=0,silencer=false,streak=1,pan=0,reco
     [523,784,1175].forEach((f,i)=>tone(i*.35,f,f*1.005,2,.06));
   } else if(name==='stars') {
     for(let i=0;i<7;i++) tone(i*.28,2600-i*120,1500,.3,.05);
-  } else if(name==='crateHit' || name==='planeHit') {
+  } else if(name==='sleigh') {
+    // Bells in a trot, then three merry notes.
+    for(let i=0;i<16;i++) { air(i*.19,'highpass',5200,6400,.07,.2*(i%2?.6:1),3); tone(i*.19,2637,2600,.1,.035); }
+    [392,330,262].forEach((f,i)=>tone(.5+i*.34,f/2,f/2.1,.24,.22,'triangle'));
+  } else if(name==='blizzard') {
+    air(0,'bandpass',500,1500,3,.5,1.4,1); air(.6,'bandpass',1800,600,3.4,.34,2.5,1);
+  } else if(name==='herd') {
+    for(let i=0;i<22;i++) tick(i*.15+(i%3)*.03,420+i%4*90,.13);
+  } else if(name==='crateHit' || name==='planeHit' || name==='presentHit') {
     [1047,1319,1568,2093].forEach((f,i)=>tone(i*.06,f,f,.24,.14,'triangle'));
   } else if(name==='close') {
     // Saved at the last moment: a quick breath upwards, then a clear bell.

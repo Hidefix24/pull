@@ -16,19 +16,30 @@ const BULLET_R = 2;
 const RESPAWN = 0.8; // seconds between a lost clay and the next
 export const BONUS = 8; // extra points for the shot that blows a clay up, times `worth` of the object
 // Events trouble the player, help or are only nice to see: one at a time, with a long calm in between. The bomb and the armoured clay take the place of the next clay.
-export const EVENTS = ['wind', 'bird', 'bomb', 'armor', 'rain', 'fog', 'storm', 'saucer', 'crate', 'plane', 'float', 'hole', 'geese', 'aurora', 'stars'];
+// The places to play in. What is listed here only comes by there; everything else comes everywhere.
+export const PLACES = [
+  { id: 'country', label: 'CAMPAGNE', events: ['bird', 'rain', 'geese'] },
+  { id: 'north', label: 'PÔLE NORD', events: ['sleigh', 'blizzard', 'herd'] },
+];
+export const EVENTS = ['wind', 'bird', 'bomb', 'armor', 'rain', 'fog', 'storm', 'saucer', 'crate', 'plane', 'float', 'hole', 'geese', 'aurora', 'stars', 'sleigh', 'blizzard', 'herd'];
+export const eventsOf = (place) => EVENTS.filter((k) => PLACES.every((p) => p.id === place || !p.events.includes(k)));
 // Weather stays below the stratosphere, the bird near the ground. The others come at any height.
 const CLOUDS = 600;
-const HIGHEST = { bird: 150, rain: CLOUDS, fog: CLOUDS, storm: CLOUDS, geese: CLOUDS, plane: 900 };
+const HIGHEST = { bird: 150, rain: CLOUDS, fog: CLOUDS, storm: CLOUDS, geese: CLOUDS, plane: 900, blizzard: CLOUDS, herd: 60 };
 // Those of the thin air wait for the picture to climb this far, and then go first: one is not up there for long.
 const LOWEST = { aurora: 500, stars: 500, float: 700, hole: 700 };
 export const EVENT_SCORE = 8; // calm before this score
 export const WARN = 1; // seconds of warning before the gust or the bird
 export const WIND = 4; // seconds of gust
-export const LASTS = { wind: WIND, rain: 6, fog: 5, storm: 4, saucer: 3, float: 5, hole: 4, geese: 7, aurora: 8, stars: 5 }; // seconds after the warning
+export const LASTS = { wind: WIND, rain: 6, fog: 5, storm: 4, saucer: 3, float: 5, hole: 4, geese: 7, aurora: 8, stars: 5, blizzard: 6, herd: 7 }; // seconds after the warning
 export const BOLT = 1.2; // seconds of storm before the lightning, which throws the thing up
 export const CRATE = 20; // credits in the parcel
 const CRATE_R = 11;
+export const PRESENT = 10; // credits for each present the sleigh drops
+export const PRESENTS = 3;
+const PRESENT_R = 10;
+// Which way the blizzard blows, -1 to 1: it turns, unlike the gust.
+export const blow = ({ age, dir }) => dir * Math.sin((age - WARN) * 1.7);
 export const BANNER = 15; // credits for the banner behind the plane
 export const TOWED = [26, 36, 46]; // px behind the plane where the banner can be hit
 export const BIRD_LOSS = 5;
@@ -138,6 +149,9 @@ export const THINGS = [...LEVELS, ...[
   { id: 'chicken', label: 'POULET EN BRONZE', level: 8, ring: 0.9 },
   { id: 'satellite', label: 'SATELLITE', level: 9, ring: 1.5 },
   { id: 'saucer', label: 'SOUCOUPE VOLANTE', level: 9, ring: 1.9 },
+  { id: 'bauble', label: 'BOULE DE NOËL', level: 0, ring: 2.8, place: 'north' },
+  { id: 'snowman', label: 'BONHOMME DE NEIGE', level: 1, place: 'north' },
+  { id: 'plush', label: 'PINGOUIN EN PELUCHE', level: 2, place: 'north' },
 ].map((t) => {
   const { from, tough, worth, reach } = LEVELS[t.level];
   return { ...t, from, tough, worth, reach };
@@ -163,9 +177,10 @@ function mulberry32(a) {
   };
 }
 
-export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0 } = {}) {
+export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0, place = 'country' } = {}) {
   return {
     rng: mulberry32(seed),
+    place, // id in PLACES
     spawning,
     thing, // the level, index in LEVELS, only ever goes up
     lastThing: null, // index in THINGS of the one drawn last
@@ -280,7 +295,7 @@ export function shoot(s, x, y, origin = MUZZLE) {
 // A thing of the level, now and then one of the level before, never the same twice in a row.
 export function drawThing(s, fresh) {
   const level = fresh || !s.thing || s.rng() < 0.8 ? s.thing : s.thing - 1;
-  const of = (l) => THINGS.flatMap((t, i) => (t.level === l && i !== s.lastThing ? [i] : []));
+  const of = (l) => THINGS.flatMap((t, i) => (t.level === l && i !== s.lastThing && (!t.place || t.place === s.place) ? [i] : []));
   let pool = of(level);
   if (!pool.length) pool = of(level === s.thing ? s.thing - 1 : s.thing);
   return (s.lastThing = pool[Math.floor(s.rng() * pool.length)] ?? s.lastThing);
@@ -332,7 +347,7 @@ export const eventGap = (luck) => 15 + 10 * luck;
 
 // Like cards from a pack: what already came waits for the rest of what can come at this height.
 function drawEvent(s) {
-  const can = EVENTS.filter((k) => s.cam <= (HIGHEST[k] ?? Infinity) && s.cam >= (LOWEST[k] ?? 0));
+  const can = eventsOf(s.place).filter((k) => s.cam <= (HIGHEST[k] ?? Infinity) && s.cam >= (LOWEST[k] ?? 0));
   let pool = can.filter((k) => !s.past.includes(k));
   if (!pool.length) {
     s.past = s.past.filter((k) => !can.includes(k));
@@ -372,7 +387,7 @@ function runEvents(s, h) {
       // On the picture, not in the world: it can be reached wherever the thing is.
       s.event.x = s.event.dir > 0 ? -14 : W + 14;
       s.event.y = 60 + s.rng() * 70;
-    }
+    } else if (kind === 'sleigh') Object.assign(s.event, { x: s.event.dir > 0 ? -60 : W + 60, y: 30 + s.rng() * 16, presents: [], left: PRESENTS });
     s.news.push({ kind, x: s.event.dir > 0 ? 0 : W });
     return;
   }
@@ -399,6 +414,15 @@ function runEvents(s, h) {
   } else if (e.kind === 'plane') {
     e.x += e.dir * 36 * h;
     if (e.x < -70 || e.x > W + 70) s.event = null;
+  } else if (e.kind === 'blizzard') {
+    if (e.age >= WARN) for (const o of s.objects) o.vx += (blow(e) * 100 - o.vx) * 1.8 * h;
+  } else if (e.kind === 'sleigh') {
+    e.x += e.dir * 42 * h;
+    const gone = (e.dir > 0 ? e.x : W - e.x) / W; // how much of the way is behind it
+    if (e.left && gone > (PRESENTS - e.left + 1) / (PRESENTS + 1)) e.presents.push({ x: e.x, y: e.y + 16, n: --e.left });
+    for (const p of e.presents) p.y += 38 * h;
+    e.presents = e.presents.filter((p) => p.y < GROUND_Y + 20);
+    if (gone > 1.35 && !e.presents.length) s.event = null;
   } else if (e.kind === 'crate') {
     e.x += e.dir * 34 * h;
     if (e.x < -20 || e.x > W + 20) s.event = null;
@@ -624,6 +648,17 @@ function substep(s, h) {
         s.spared = b.shot; // its other pellets are no miss
         s.event = null;
         s.news.push({ kind: 'crateHit', x: e.x, y: e.y - s.cam });
+        s.bullets.splice(i, 1);
+        continue;
+      }
+    }
+    if (e?.kind === 'sleigh') {
+      const at = e.presents.map((p) => segCircleT(ax, ay, bx, by, p.x, p.y, PRESENT_R + BULLET_R)), i0 = at.findIndex((t) => t >= 0 && t < hitT);
+      if (i0 >= 0) {
+        const [p] = e.presents.splice(i0, 1);
+        s.gifts += PRESENT;
+        s.spared = b.shot;
+        s.news.push({ kind: 'presentHit', x: p.x, y: p.y - s.cam });
         s.bullets.splice(i, 1);
         continue;
       }

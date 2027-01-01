@@ -6,7 +6,7 @@ import { createClay, advance, drawClay } from './clay.js';
 import { drawLogo } from './logo.js';
 
 const ink='#1a1119', cream='#fff4d7', gold='#ffcb57';
-const PLAY={x:40,y:468,w:164,h:50}, MODE={x:219,y:468,w:101,h:50}, THING={x:40,y:530,w:280,h:44}, ARMS=590;
+const PLAY={x:40,y:468,w:164,h:50}, MODE={x:219,y:468,w:101,h:50}, THING={x:40,y:530,w:164,h:44}, PLACE={x:219,y:530,w:101,h:44}, ARMS=590;
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 
 let room=null;
@@ -77,7 +77,7 @@ function word(c,str,x,y,k,[top,body,low],time) {
 const clay=createClay(0);
 const row=THINGS.map((_,i)=>createClay(i,undefined,i));
 let last=0, came=0, struck=0; // came: when the title was last entered
-export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,risky}) {
+export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,risky,place}) {
   room??=paint();
   c.drawImage(room,0,0);
   for(const turning of [clay,...met.slice(-3).map(i=>row[i])]) advance(turning,Math.min(.05,Math.max(0,time-last)));
@@ -123,6 +123,9 @@ export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,
   panel(c,MODE.x,MODE.y,MODE.w,MODE.h);
   text(c,'MODE',MODE.x+MODE.w/2,MODE.y+7,2,'#c9a57c','center');
   text(c,risky?'RISQUÉ':'NORMAL',MODE.x+MODE.w/2,MODE.y+28,3,risky?'#ff7662':cream,'center');
+  panel(c,PLACE.x,PLACE.y,PLACE.w,PLACE.h);
+  text(c,'NIVEAU',PLACE.x+PLACE.w/2,PLACE.y+7,2,'#c9a57c','center');
+  text(c,place.label,PLACE.x+PLACE.w/2,PLACE.y+25,2,place.id==='north'?'#8fd3ff':cream,'center');
   const {x,y,w,h}=PLAY, glow=calm.matches?0:.5+.5*Math.sin(time*3);
   c.globalAlpha=.12+.16*glow;
   c.fillStyle='#ffcb57';
@@ -136,11 +139,10 @@ export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,
 }
 // The last things the player has met. What comes next stays a secret until the score of one game brings it.
 function drawThings(c,met) {
-  const {x,y,w,h}=THING, more=met.length<row.length, last=met.slice(-3).map(i=>row[i]);
+  const {x,y,w,h}=THING, last=met.slice(-2).map(i=>row[i]);
   panel(c,x,y,w,h);
   last.forEach((thing,i)=>drawClay(c,thing,x+28+44*i,y+h/2,.75));
-  if(more) text(c,'?',x+28+44*last.length,y+h/2-10,4,'#8a6d4a','center');
-  text(c,met.length+' SUR '+row.length,x+w-12,y+h/2-5,2,cream,'right');
+  text(c,met.length+'/'+row.length,x+w-12,y+h/2-5,2,cream,'right');
 }
-// Anywhere but on the mode and the two lower rows starts the game.
-export const titleAction=(x,y)=>y>=ARMS-6?'arms':y>=THING.y-6?'album':x>=MODE.x-7 && y>=MODE.y-8?'mode':'play';
+// Anywhere but on the mode, the place and the two lower rows starts the game.
+export const titleAction=(x,y)=>y>=ARMS-6?'arms':y>=THING.y-6?x>=PLACE.x-7?'place':'album':x>=MODE.x-7 && y>=MODE.y-8?'mode':'play';
