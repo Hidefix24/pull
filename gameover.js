@@ -5,7 +5,8 @@ const R=74, CX=180, CY=248;
 const ink='#1a1119', cream='#fff4d7', gold='#ffcb57', coral='#ff7662';
 const ease=(t,from,span)=>1-(1-Math.max(0,Math.min(1,(t-from)/span)))**4;
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
-export const HOME={x:40,y:474,w:280,h:42}; // back to the title
+export const HOME={x:40,y:474,w:134,h:42}, SHARE={x:186,y:474,w:134,h:42}; // back to the title, and the picture for friends
+export const overAction=(x,y)=>y<HOME.y-6?'again':x<180?'home':'share';
 export const REPLAY=.9; // seconds before a tap starts a new game, so the last shots do not skip the score
 
 // Directions of the cracks, in turns, and where each piece between two of them drifts to.
@@ -49,7 +50,7 @@ function word(c,str,y,color,p) {
   text(c,str,CX,at,8,color,'center');
 }
 
-export function drawGameOver(c,age,{score,won,best,record,high,next,why}) {
+export function drawGameOver(c,age,{score,won,best,record,high,next,why,sent}) {
   const t=calm.matches?9:age;
   if(!shards) build();
   c.save();
@@ -91,19 +92,21 @@ export function drawGameOver(c,age,{score,won,best,record,high,next,why}) {
     text(c,why,CX,154,2,cream,'center');
     text(c,record?'NOUVEAU RECORD !':'RECORD '+best,CX,332,3,record?gold:cream,'center');
     text(c,[won && '+'+won+' CR',high].filter(Boolean).join(' · '),CX,353,2,gold,'center');
-    if(next.to) {
+    if(next.count) {
       // How close it was. The notch is the record.
-      const mint='#93ebc0', wide=280-measure(score+' / '+next.to,2)-10;
+      const mint='#93ebc0', wide=280-measure(next.count,2)-10;
       c.fillStyle='#4b3a4a'; c.fillRect(40,371,wide,8);
       c.fillStyle=mint; c.fillRect(40,371,Math.floor(wide*next.share/2)*2,8);
       if(next.mark) { c.fillStyle=gold; c.fillRect(40+Math.floor((wide-2)*next.mark/2)*2,367,2,16); }
-      text(c,score+' / '+next.to,320,370,2,cream,'right');
+      text(c,next.count,320,370,2,cream,'right');
     }
-    text(c,next.note,CX,next.to?389:378,2,'#93ebc0','center');
+    text(c,next.note,CX,next.count?389:378,2,'#93ebc0','center');
     button(c,40,408,280,50);
     text(c,'REJOUER',CX,423,4,ink,'center');
     panel(c,HOME.x,HOME.y,HOME.w,HOME.h);
-    text(c,'ACCUEIL',CX,HOME.y+14,3,cream,'center');
+    text(c,'ACCUEIL',HOME.x+HOME.w/2,HOME.y+14,3,cream,'center');
+    panel(c,SHARE.x,SHARE.y,SHARE.w,SHARE.h);
+    text(c,sent?'IMAGE PRÊTE':'PARTAGER',SHARE.x+SHARE.w/2,SHARE.y+(sent?16:14),sent?2:3,sent?'#93ebc0':gold,'center');
   }
   c.restore();
 }

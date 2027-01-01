@@ -1,4 +1,4 @@
-import { LEVELS, THINGS, thingAt } from './sim.js';
+import { LEVELS, THINGS, WEAPONS, altitude, thingAt } from './sim.js';
 
 // Each weapon gains experience of its own: one point for every point scored with it.
 export const MAX_LEVEL=10;
@@ -33,6 +33,22 @@ export function goal(score,level,best) {
   if(!next && best<=score) return {note:'DERNIER NIVEAU ATTEINT'};
   const left=to-score, what=!next?'RECORD':THINGS.filter(t=>t.level===next.level).length>1?'NOUVEAUX OBJETS':'NOUVEL OBJET';
   return {to,share:score/to,mark:next && best && best<to?best/to:null,note:`ENCORE ${left} POINT${left>1?'S':''} : ${what}`};
+}
+// The next weapon: what it still lacks, height or credits. was: credits and peak before the game. One that could be bought by then is no news.
+export function gunGoal(guns,credits,peak,was) {
+  const km=altitude(peak), goals=WEAPONS.flatMap(({label,altitude:high,price},i)=>{
+    if(guns[i] || !price || was.credits>=price && altitude(was.peak)>=high) return [];
+    const up=Math.min(1,km/high), paid=Math.min(1,credits/price), share=Math.min(up,paid), left=price-credits;
+    if(share===1) return {share,count:price+' CR',note:label+' : À ACHETER !'};
+    return up<paid?{share,count:Math.floor(km)+' / '+high+' KM',note:`MONTE À ${high} KM : ${label}`}
+      :{share,count:credits+' / '+price+' CR',note:`ENCORE ${left} CRÉDIT${left>1?'S':''} : ${label}`};
+  });
+  return goals.sort((a,b)=>b.share-a.share)[0];
+}
+// One goal only, the one that is closest.
+export function nearest(score,level,best,guns,credits,peak,was) {
+  const things=goal(score,level,best), gun=gunGoal(guns,credits,peak,was);
+  return gun && !(things.share>=gun.share)?gun:{...things,count:things.to && score+' / '+things.to};
 }
 // What took the lives of a game.
 export function losses({dropped,bombed}) {

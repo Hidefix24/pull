@@ -4,10 +4,11 @@ import { drawTitle, titleAction } from './title.js';
 import { drawAlbum, albumAction } from './album.js';
 import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, groundBlast, hurtRim, rain, fog, stormSky, bolt, saucer, crate, plane, floating, hole, geese, aurora, shooting } from './events.js';
 import { drawArmory, armoryAction, prices, names, loadKits, newView, applyPart, skins, pickFinish, buySkin, ammoAction, ammoKeys, buyAmmo, pickAmmo, loadGuns, buyGun, step, takeGun, sendBack, moveGuns, pull, turnTo } from './armory.js';
-import { UNLOCK, goal, losses, levelOf, loadXp, loadMet, need } from './levels.js';
+import { UNLOCK, nearest, losses, levelOf, loadXp, loadMet, need } from './levels.js';
 import { weapon, muzzle, recoil } from './weapon.js';
 import { text, armsRow } from './type.js';
-import { drawGameOver, HOME, REPLAY } from './gameover.js';
+import { drawGameOver, overAction, REPLAY } from './gameover.js';
+import { card, send } from './share.js';
 import { drawPause, pauseAction } from './pause.js';
 import { createBus, play } from './sound.js';
 import { createClay, strike, advance, drawClay, drawChips, shatter, advanceBurst, drawBurst } from './clay.js';
@@ -38,6 +39,10 @@ let fizz = { x: 0, age: 9 }; // a bomb that came down unharmed
 let hurt = { age: 9 }; // a life was lost
 let pulse = 0; // of the last heart, in seconds since its beat
 let beaten = false; // the record has been announced in this game
+let lessons = 0; // slow things a new player has still to meet, kept in the save
+let was = { credits: 0, peak: 0 }; // before this game
+let sharing = null; // the picture on its way, from the touch until the finger is lifted
+let sent = 9; // seconds since a picture was saved
 let taught = 0; // how many times an empty weapon came with an explanation, kept in the save
 let warned = 0; // how many bombs came with an explanation, kept in the save
 let plumes = { x: 0, y: 0, age: 9 }; // a bird that was hit
@@ -96,12 +101,14 @@ try {
   if(Number.isSafeInteger(data?.taught) && data.taught>=0) taught=data.taught;
   risky=data?.risky===true;
   if(Number.isSafeInteger(data?.dry) && data.dry>=0) dry=Math.min(S.GOLD_WAIT,data.dry);
+  // Whoever has a save has played.
+  lessons=!data?S.LESSONS:Number.isSafeInteger(data.lessons) && data.lessons>0?Math.min(S.LESSONS,data.lessons):0;
   if(guns[data?.selected]) S.switchWeapon(sim,data.selected);
   if(free) save();
 } catch { persistent=false; }
 
 function save() {
-  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
+  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,lessons,risky,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
   catch { persistent=false; }
 }
 
@@ -174,7 +181,9 @@ function start() {
   clearExtras();
   paused=false;
   const selected = sim.weapon;
-  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry });
+  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons });
+  was = { credits, peak };
+  sent = 9;
   S.switchWeapon(sim, selected);
   started = true;
   aim = {x:90,y:40};
@@ -358,8 +367,13 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if(sim.over) {
     if(crash.age<=REPLAY) return;
-    if(p.y*2>=HOME.y-6) home();
-    else start();
+    const action=overAction(p.x*2,p.y*2);
+    if(action==='home') home();
+    else if(action==='again') start();
+    else {
+      sound('tap');
+      sharing={id:e.pointerId,blob:card({score:sim.score,high:km(sim.top),name:S.WEAPONS[sim.weapon].label,gun:sim.weapon,kit:kits[sim.weapon],backdrop:bg})};
+    }
     return;
   }
   canvas.setPointerCapture(e.pointerId);
@@ -388,6 +402,14 @@ addEventListener('visibilitychange',()=>{
 });
 addEventListener('hashchange',()=>{ if(location.hash==='#tout') location.reload(); });
 addEventListener('pointerup', audio); // iPhones only allow sound from here
+// Browsers open the share menu for a lifted finger, not for one that touches.
+addEventListener('pointerup',async e=>{
+  if(sharing?.id!==e.pointerId) return;
+  const {blob}=sharing;
+  sharing=null;
+  if(await send(await blob,sim.score)==='saved') sent=0;
+});
+addEventListener('pointercancel',()=>{ sharing=null; });
 addEventListener('keydown', (e) => {
   if(e.repeat) return;
   if(e.key==='Escape') {
@@ -476,6 +498,18 @@ function drawTarget(o) {
   if(o.flash>0) label('+'+o.hit.points,o.x-4,o.y+sim.cam-17*(o.grown ?? 1),o.hit.points>S.WEAPONS[o.hit.weapon].points?gold:white);
 }
 const still=()=>calm.matches || !shaking;
+// For a new player: where to tap, ahead of the thing, and the way it will go.
+function drawLead(o) {
+  if(o.launch>0 || o.vy<-90) return;
+  const p=S.leadOf(sim,o), x=Math.round(p.x), y=Math.round(p.y), r=still()?8:Math.round(8+1.5*Math.sin(last/110));
+  const fromY=o.y+sim.cam;
+  for(let i=1;i<4;i++) rect(white,o.x+(x-o.x)*i/4,fromY+(y-fromY)*i/4,1,1);
+  for(const [color,d] of [[ink,1],[gold,0]]) for(const i of [-1,1]) for(const j of [-1,1]) {
+    rect(color,x+i*r-(i>0?4:0),y+j*r+d,5,1);
+    rect(color,x+i*r+d,y+j*r-(j>0?4:0),1,5);
+  }
+  rect(gold,x-1,y-1,2,2);
+}
 // Three small stars on a golden thing, each in its turn.
 function glints(x,y,size) {
   for(let i=0;i<3;i++) {
@@ -673,6 +707,7 @@ function announce({id,thing,gold:golden}) {
   if(golden) due={id,title:S.THINGS[thing].label+' EN OR',note:'+'+S.GOLD*sim.pay+' CRÉDITS',sound:'gold'};
   if(first) met.push(thing);
   dry=sim.dry;
+  lessons=sim.lessons;
   save();
   raised=false;
 }
@@ -737,6 +772,7 @@ function render(dt) {
     if(extras.length) inWorld(()=>extras.forEach(e=>drawExtra(ctx,e)));
     drawWeather(false);
     for(const o of sim.objects) drawTarget(o);
+    if(!sim.over && sim.objects[0]?.slow) drawLead(sim.objects[0]);
     drawAnimals();
     drawWeather(true);
     if(burst) inWorld(()=>drawBurst(ctx,burst));
@@ -753,7 +789,7 @@ function render(dt) {
     }
     jolt();
     if(!sim.over) { hurtRim(ctx,hurt.age); drawLives(); drawPraise(); if(!praise || praise.age>2.4) drawRow(); if(burst) drawBonus(); drawTally(); }
-    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:(sim.score+sim.gifts)*sim.pay,why:losses(sim),best,record,high:km(sim.top),next:goal(sim.score,sim.thing,record?0:best)});
+    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:(sim.score+sim.gifts)*sim.pay,why:losses(sim),best,record,high:km(sim.top),next:nearest(sim.score,sim.thing,record?0:best,guns,credits,peak,was),sent:sent<3});
     if(sim.over) drawSpeaker();
     else if(paused) drawPause(ctx,settings());
     else drawPauseButton();
@@ -792,6 +828,10 @@ function frame(now) {
           warned++;
           praise = { title: 'NE TIRE PAS !', note: 'LAISSE-LA TOMBER', color: '#ff6269', age: 0 };
           save();
+        }
+        if (kind === 'lessonLost') {
+          crash = { x, age: 0, thing: clay?.thing };
+          sound('miss', { pan: pan(x) });
         }
         if (kind === 'reload' && empty && taught < 3) {
           taught++;
@@ -905,6 +945,7 @@ function frame(now) {
   disco.left = Math.max(0, disco.left - dt);
   disco.glow = Math.max(0, Math.min(1, disco.glow + (disco.left ? 3 : -3) * dt));
   row += dt;
+  sent += dt;
   for (const past of [saved, lightning, tally, crash, fizz, plumes, blast, hurt, praise, cream]) if (past) past.age += dt;
   render(dt);
   requestAnimationFrame(frame);

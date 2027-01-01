@@ -162,7 +162,7 @@ function mulberry32(a) {
   };
 }
 
-export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0 } = {}) {
+export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0 } = {}) {
   return {
     rng: mulberry32(seed),
     spawning,
@@ -176,6 +176,7 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     pay: risky ? 2 : 1, // credits for one point, and times the gifts
     dropped: 0, // lives lost on the ground
     bombed: 0, // lives lost to a bomb
+    lessons, // things still to be thrown slowly, for someone who never played
     dry, // things thrown since the last golden one
     over: false,
     weapon: 0,
@@ -205,6 +206,19 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     gifts: 0, // credits won beside the points
     news: [], // what happened, for the picture and the sound; the reader empties it
   };
+}
+
+// The first things a new player ever meets: they sink slowly, break soon and cost no life.
+export const LESSONS = 3;
+const SLOW = 0.4, SINK = 100, FRAIL = 0.4; // share of the weight, fastest fall in px/s, health
+// Where to tap so that the bullet meets the thing, with a moment for the finger.
+export function leadOf(s, o, finger = 0.1) {
+  const inside = (x) => (x < o.r ? 2 * o.r - x : x > W - o.r ? 2 * (W - o.r) - x : x); // it comes back from the walls
+  const pull = 0.5 * GRAVITY * (o.slow && o.vy > 0 ? SLOW : 1);
+  const at = (t) => ({ x: inside(o.x + o.vx * t), y: o.y + s.cam + Math.min(o.vy + pull * t, o.slow ? SINK : FALL) * t });
+  let p = at(finger);
+  for (let i = 0; i < 3; i++) p = at(finger + Math.hypot(p.x - MUZZLE.x, p.y - MUZZLE.y) / WEAPONS[s.weapon].speed);
+  return { x: Math.max(4, Math.min(W - 4, p.x)), y: Math.min(LAND_Y - 4, p.y) };
 }
 
 export function switchWeapon(s, wi) {
@@ -278,6 +292,7 @@ function spawnObject(s) {
   const y = GROUND_Y + 14;
   const vy = -Math.sqrt(2 * GRAVITY * (y - 30 - r() * 20));
   const special = s.event?.waiting ? s.event.kind : undefined;
+  const slow = s.lessons > 0;
   const thing = Math.max(s.thing, thingAt(s.score)); // points lost to the bird do not take it away again
   if (thing > s.thing) {
     s.news.push({ kind: 'thing', x });
@@ -302,6 +317,10 @@ function spawnObject(s) {
     gold: !special && ((s.rng() < GOLD_ODDS && !opening) || s.dry >= GOLD_WAIT),
     flash: 0,
   });
+  if (slow) {
+    s.lessons -= 1;
+    Object.assign(s.objects.at(-1), { slow, health: FRAIL });
+  }
   if (special) return;
   s.fresh = false;
   s.dry = s.objects.at(-1).gold ? 0 : s.dry + 1;
@@ -326,6 +345,7 @@ function drawEvent(s) {
 }
 
 function runEvents(s, h) {
+  if (s.lessons > 0 || s.objects[0]?.slow) return;
   if (s.eventTimer === null) {
     if (s.score < EVENT_SCORE) return;
     s.eventTimer = 1;
@@ -511,7 +531,8 @@ function substep(s, h) {
   for (let i = s.objects.length - 1; i >= 0; i--) {
     const o = s.objects[i];
     const e = s.event?.age >= WARN ? s.event.kind : null, k = o.vy > 0 ? haste(s) : 1;
-    o.vy = Math.min(FALL * k, o.vy + GRAVITY * k * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
+    const slow = o.slow && o.vy > 0;
+    o.vy = Math.min(slow ? SINK : FALL * k, o.vy + GRAVITY * k * (slow ? SLOW : 1) * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
     o.x += o.vx * h;
     o.y += o.vy * h;
     if (o.x < o.r) {
@@ -538,6 +559,11 @@ function substep(s, h) {
       s.spawnTimer = RESPAWN;
       if (o.kind === 'bomb') {
         s.news.push({ kind: 'bombSafe', x: o.x });
+        continue;
+      }
+      if (o.slow) {
+        s.combo = 0;
+        s.news.push({ kind: 'lessonLost', x: o.x });
         continue;
       }
       s.lives -= 1;
