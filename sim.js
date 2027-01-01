@@ -1,4 +1,6 @@
 // Deterministic game core. No DOM, no timers: step() is a pure function of state.
+import { bossDue, startBoss, runBoss, hitBoss, bossScore } from './boss.js';
+
 export const W = 180;
 export const H = 320;
 export const GROUND_Y = 272;
@@ -177,7 +179,7 @@ function mulberry32(a) {
   };
 }
 
-export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0, place = 'country' } = {}) {
+export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0, place = 'country', bossFrom = bossScore(0) } = {}) {
   return {
     rng: mulberry32(seed),
     place, // id in PLACES
@@ -192,6 +194,11 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     pay: risky ? 2 : 1, // credits for one point, and times the gifts
     dropped: 0, // lives lost on the ground
     bombed: 0, // lives lost to a bomb
+    struck: 0, // lives lost to what a boss threw
+    boss: null, // the fight, see boss.js: nothing else comes while it lasts
+    bossRound: 0, // fights so far
+    bossFrom, // points that bring the next one
+    lastBoss: null,
     lessons, // things still to be thrown slowly, for someone who never played
     dry, // things thrown since the last golden one
     over: false,
@@ -368,6 +375,7 @@ function runEvents(s, h) {
   }
   const e = s.event;
   if (!e) {
+    if (bossDue(s)) return; // it waits for the sky to be free
     s.eventTimer -= h;
     if (s.eventTimer > 0) return;
     const kind = drawEvent(s);
@@ -437,7 +445,7 @@ function runEvents(s, h) {
 }
 
 // Earliest point on segment A->B inside circle C, or -1 if none. Returns t in [0,1].
-function segCircleT(ax, ay, bx, by, cx, cy, r) {
+export function segCircleT(ax, ay, bx, by, cx, cy, r) {
   const dx = bx - ax;
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;
@@ -552,12 +560,15 @@ function substep(s, h) {
     s.news.push({ kind: 'loaded', x: W / 2 });
   }
 
-  if (s.events) runEvents(s, h);
+  if (s.boss) {
+    runBoss(s, h);
+    if (s.over) return;
+  } else if (s.events) runEvents(s, h);
 
   // One clay at a time.
-  if (s.spawning && !s.objects.length) {
+  if (s.spawning && !s.objects.length && !s.boss) {
     s.spawnTimer -= h;
-    if (s.spawnTimer <= 1e-9 && !s.cam) spawnObject(s);
+    if (s.spawnTimer <= 1e-9 && !s.cam) (bossDue(s) && !s.event ? startBoss : spawnObject)(s);
   }
 
   for (let i = s.objects.length - 1; i >= 0; i--) {
@@ -616,6 +627,10 @@ function substep(s, h) {
     const ay = b.y;
     const bx = ax + b.vx * h;
     const by = ay + b.vy * h;
+    if (s.boss && hitBoss(s, b, bx, by, loaded(b.weapon, b.ammo))) {
+      s.bullets.splice(i, 1);
+      continue;
+    }
     let hit = -1;
     let hitT = 2;
     for (let j = 0; j < s.objects.length; j++) {

@@ -51,9 +51,10 @@ export function nearest(score,level,best,guns,credits,peak,was) {
   return gun && !(things.share>=gun.share)?gun:{...things,count:things.to && score+' / '+things.to};
 }
 // What took the lives of a game.
-export function losses({dropped,bombed}) {
+export function losses({dropped,bombed,struck}) {
   const count=(n,one,many)=>n?n+' '+(n>1?many:one):'';
-  return [count(dropped,'OBJET TOMBÉ','OBJETS TOMBÉS'),count(bombed,'BOMBE TOUCHÉE','BOMBES TOUCHÉES')].filter(Boolean).join(' · ');
+  if(dropped && bombed && struck) return '1 OBJET · 1 BOMBE · 1 BOSS'; // one of each: in full it would not fit
+  return [count(dropped,'OBJET TOMBÉ','OBJETS TOMBÉS'),count(bombed,'BOMBE TOUCHÉE','BOMBES TOUCHÉES'),count(struck,'COUP DE BOSS','COUPS DE BOSS')].filter(Boolean).join(' · ');
 }
 // How far to the next level, 0 to 1.
 export function progress(xp) {

@@ -16,6 +16,8 @@ import { northern, snow, drift, blizzard, herd, sleigh, present } from './north.
 import { createClay, strike, advance, drawClay, drawChips, shatter, advanceBurst, drawBurst } from './clay.js';
 import { rampOf } from './things.js';
 import { react, addExtras, advanceExtras, drawExtra, drawCream, drawDisco } from './reactions.js';
+import { BOSSES, BOSS_GIFT, BOSS_LASTS, ENTER, AIM, shotSize } from './boss.js';
+import { drawBoss, drawShot, burstShot, bossBar } from './bosses.js';
 import * as S from './sim.js';
 
 const { W, H, GROUND_Y } = S;
@@ -53,6 +55,7 @@ let blast = { x: 0, y: 0, age: 9 }; // a grenade that went off
 let lightning = { x: 0, y: 0, age: 9 }; // the lightning
 let tally = { x: 0, y: 0, age: 9 }; // what the bird cost or the parcel brought, written where it was hit
 let saved = { x: 0, age: 9 }; // a thing hit just before the ground
+let pops = []; // what a boss threw and that burst, and the boss itself when it is beaten
 let row = 9; // seconds since the row of hits went up a step
 let extras = []; // what the things let out: gifts, only to look at
 let cream = { age: 9 }; // on the edges of the picture
@@ -149,7 +152,7 @@ function sing() {
   if(!music) return;
   const on=singing && !muted && !paused;
   if(on!==music.on) { if(on) music.play(); else music.stop(); }
-  music.level=started && !sim.over && !shopping?S.comboOf(sim.combo):0;
+  music.level=started && !sim.over && !shopping?sim.boss?3:S.comboOf(sim.combo):0;
   music.tick();
 }
 function sound(name, options) {
@@ -202,7 +205,7 @@ function start() {
   clearExtras();
   paused=false;
   const selected = sim.weapon;
-  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons, place });
+  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons, place, ...(location.hash==='#boss' && { bossFrom: 0 }) }); // #boss: to try the fights, one comes at once
   was = { credits, peak };
   sent = 9;
   S.switchWeapon(sim, selected);
@@ -210,6 +213,7 @@ function start() {
   aim = {x:90,y:40};
   shotAge = 1;
   shots = [];
+  pops = [];
   acc = 0;
   prevScore = 0;
   prevLives = sim.lives;
@@ -613,6 +617,18 @@ function drawWeather(front) {
     if(!front) bolt(ctx,{x:2*lightning.x,y:2*(lightning.y+sim.cam),age:lightning.age});
   });
 }
+// The boss and what it throws, on the picture and not in the world. What it throws comes towards us, so it is drawn last.
+function drawFight() {
+  const b=sim.boss;
+  inWindow(()=>{
+    if(b) {
+      drawBoss(ctx,b,AIM,still());
+      for(const p of b.shots) drawShot(ctx,b.id,p,shotSize(p),still());
+      if(b.gone===undefined) bossBar(ctx,BOSSES.find(k=>k.id===b.id).label,b.health/b.most*Math.min(1,b.age/ENTER),1-Math.max(0,b.age-ENTER)/BOSS_LASTS);
+    }
+    for(const p of pops) burstShot(ctx,p);
+  });
+}
 function drawTally() {
   const {x,y,age,title,str,color}=tally;
   if(age>1.4) return;
@@ -817,6 +833,7 @@ function render(dt) {
     for(const o of sim.objects) drawTarget(o);
     if(!sim.over && sim.objects[0]?.slow) drawLead(sim.objects[0]);
     drawAnimals();
+    if(!sim.over) drawFight();
     drawWeather(true);
     if(burst) inWorld(()=>drawBurst(ctx,burst));
     inWorld(()=>fireball(ctx,{...blast,x:2*blast.x,y:2*blast.y}));
@@ -863,7 +880,7 @@ function frame(now) {
       if (trigger && S.WEAPONS[sim.weapon].auto) fire(trigger.p);
       const { x, id, grown } = sim.objects[0] ?? {}, { lives, hits, booms, earned, misses, top, combo, gifts } = sim;
       S.step(sim, S.FIXED_DT);
-      for (const { kind, x, y, small, lost, empty } of sim.news.splice(0)) {
+      for (const { kind, x, y, small, lost, empty, id, points, weapon } of sim.news.splice(0)) {
         if (kind === 'thing') {
           raised = true;
           continue;
@@ -890,6 +907,26 @@ function frame(now) {
         }
         if (kind === 'presentHit') tally = { x, y, age: 0, title: 'CADEAU !', str: '+' + S.PRESENT * sim.pay + ' CR', color: gold };
         if (kind === 'crateHit') tally = { x, y, age: 0, title: 'COLIS !', str: '+' + S.CRATE * sim.pay + ' CR', color: gold };
+        if (kind === 'boss') praise = { title: 'BOSS !', note: 'CASSE SES TIRS', color: '#ff7662', age: 0 };
+        if (kind === 'bossHit') buzz(15);
+        if (kind === 'shotDown') {
+          learn(weapon, points);
+          tally = { x, y, age: 0.9, title: '', str: '+' + points, color: white };
+          buzz(20);
+        }
+        if (['shotDown', 'shotPop', 'bossDown'].includes(kind)) pops.push({ id, x, y, age: 0, big: kind === 'bossDown' });
+        if (kind === 'bossDown') {
+          tally = { x: W / 2, y: 90, age: 0, title: 'BOSS BATTU !', str: '+' + BOSS_GIFT * sim.pay + ' CR', color: gold };
+          hold = 0.14;
+          buzz([60, 30, 60, 30, 140]);
+          sound('goldShower', { pan: pan(x) });
+        }
+        if (kind === 'bossFled') praise = { title: 'IL S’ENFUIT', color: '#9a8f8c', age: 0 };
+        if (kind === 'shotLost') {
+          crash = { x, age: 0, air: true };
+          pops.push({ id, x, y: y - 8, age: 0 });
+          buzz(180);
+        }
         if (kind === 'bolt') lightning = { x, y, age: 0 };
         if (kind === 'blast') blast = { x, y, small, age: 0 };
         if (kind === 'bombSafe') {
@@ -937,7 +974,7 @@ function frame(now) {
         streak = 0; // the notes climb again from the bottom for each clay
         sound('launch', { pan: pan(next.x) });
       }
-      if (sim.gifts > gifts) credits += (sim.gifts - gifts) * sim.pay; // saved below, with the points of the same explosion
+      if (sim.gifts > gifts) credits += (sim.gifts - gifts) * sim.pay, save();
       tellRow(combo);
       acc -= S.FIXED_DT;
     }
@@ -976,7 +1013,8 @@ function frame(now) {
     if (burst) advanceBurst(burst, dt);
   }
   shotAge += dt;
-  for (const shot of shots) shot.age += dt;
+  for (const past of [...shots, ...pops]) past.age += dt;
+  pops = pops.filter((p) => p.age < 1);
   shots = shots.filter((shot) => shot.age < 2);
   if (started && !sim.over && sim.lives === 1 && !sim.risky) {
     pulse += dt;

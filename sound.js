@@ -266,6 +266,29 @@ export function play(bus,name,{weapon:index=0,silencer=false,streak=1,pan=0,reco
     air(0,'bandpass',500,1500,3,.5,1.4,1); air(.6,'bandpass',1800,600,3.4,.34,2.5,1);
   } else if(name==='herd') {
     for(let i=0;i<22;i++) tick(i*.15+(i%3)*.03,420+i%4*90,.13);
+  } else if(name==='boss') {
+    // A heavy brass call, lower each time, over a roll of drums.
+    send.gain.value=.5;
+    for(const [at,f,long] of [[0,196,.3],[.34,185,.3],[.68,147,1.1]]) { tone(at,f,f*.98,long,.3,'sawtooth'); tone(at,f/2,f*.49,long,.35,'triangle'); }
+    for(let i=0;i<10;i++) tone(i*.13,95,60,.12,.2+.03*i);
+  } else if(name==='bossThrow') {
+    air(0,'bandpass',500,1900,.24,.7,1.4,.1); tone(.02,260,520,.16,.12,'triangle');
+  } else if(name==='bossHit') {
+    air(0,'bandpass',1300,700,.06,1,1.4); tone(0,230,95,.16,.5,'triangle'); tone(0,620,480,.07,.16,'square');
+  } else if(name==='shotHit') {
+    tick(0,1900,.35); tone(0,880,860,.2,.16,'triangle');
+  } else if(name==='shotDown' || name==='shotPop') {
+    air(0,'bandpass',1700,420,.16,.9,1); tone(0,300,90,.13,.4); tone(.05,988,1319,.14,.16,'triangle');
+  } else if(name==='shotLost') {
+    send.gain.value=.5;
+    air(0,'lowpass',2200,90,.5,1.6); tone(0,140,40,.4,1); tone(.06,280,110,.35,.25,'sawtooth');
+  } else if(name==='bossDown') {
+    send.gain.value=.5;
+    air(0,'lowpass',2600,90,.7,1.4); tone(0,620,120,.7,.25,'sawtooth');
+    [523,659,784,1047,1319].forEach((f,i)=>tone(.25+i*.1,f,f,i===4?.7:.16,.24,'triangle'));
+  } else if(name==='bossFled') {
+    // It laughs at us.
+    for(let i=0;i<5;i++) tone(i*.15,330-i*22,250-i*20,.11,.26,'sawtooth');
   } else if(name==='crateHit' || name==='planeHit' || name==='presentHit') {
     [1047,1319,1568,2093].forEach((f,i)=>tone(i*.06,f,f,.24,.14,'triangle'));
   } else if(name==='close') {
