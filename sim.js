@@ -145,6 +145,7 @@ export const THINGS = [...LEVELS, ...[
 export const thingAt = (score) => LEVELS.findLastIndex((t) => score >= t.from);
 // The more it is damaged, the higher a thing may climb: no weapon, however strong, sends it into space in a few shots.
 // The plaster clay may climb all the way from its first hit: that leaves time for the next shot. It ends below the first weapon for sale.
+const RISE = 60; // px a hit adds to a thing that still climbs, at its ceiling
 const KICK = 130, THROW = 70; // px a falling thing is thrown up at its ceiling with a weapon of the usual push, and at the very least
 const FIRST = LEVELS[0].reach; // a new level never starts lower than the plaster
 export const ceiling = (thing, health) => THINGS[thing].level ? FIRST + (THINGS[thing].reach - FIRST) * Math.min(1, Math.max(0, 1 - health)) : THINGS[0].reach;
@@ -423,6 +424,8 @@ function segCircleT(ax, ay, bx, by, cx, cy, r) {
   return px * px + py * py <= r * r ? t : -1;
 }
 
+// A hit thing flies aside at up to SIDE px/s, on a path that bends by up to CURVE px/s².
+const SIDE = 120, CURVE = 160;
 // Each hit breaks off a random share: with the pistol a clay blows up after three hits at the earliest, mostly four.
 function bounce(s, o, b, x, y) {
   const sp = Math.hypot(b.vx, b.vy) || 1;
@@ -460,9 +463,9 @@ function bounce(s, o, b, x, y) {
   const size = o.grown ?? 1; // as drawn when the bullet struck
   if (THINGS[thing].id === 'duck') o.grown = 1 + Math.min(1, Math.max(0, 1 - o.health)); // drawn and hit larger; o.r stays, for the ground and the walls
   o.hit = { damage, x: (x - o.x) / size, y: (y - s.cam - o.y) / size, ux: b.vx / sp, uy: b.vy / sp, weapon: b.weapon, close, points: points || o.hit.points }; // for the drawing
-  // Never twice the same bounce: 80 to 115 % of the usual upward speed, and a kick to either side.
+  // Never twice the same bounce: 72 to 122 % of the usual upward speed, and a kick to either side.
   // A clay that still climbs keeps its speed and gets a little more.
-  const push = BOUNCE_VY * w.lift * comboPush(s.combo) * (0.8 + 0.35 * s.rng());
+  const push = BOUNCE_VY * w.lift * comboPush(s.combo) * (0.72 + 0.5 * s.rng());
   const before = o.vy;
   o.vy = more ? o.vy - 20 : Math.min(push, o.vy + 0.3 * push);
   // A falling thing always gets a real throw, even above its ceiling: the ceiling only holds back what still climbs.
@@ -471,9 +474,14 @@ function bounce(s, o, b, x, y) {
   // The plaster clay: the first weapons stay below its reach, as the height opens the next ones. Those that were bought go beyond.
   const force = THINGS[thing].level ? strong : Math.max(1, strong - 0.25);
   // Far above the ceiling the throw shrinks, but never below what the eye sees at once.
-  const least = before > 0 && !more ? THROW + (KICK * comboPush(s.combo) ** 2 * force - THROW) / (1 + (Math.max(0, -left) / 250) ** 2) : 20;
-  o.vy = Math.max(o.vy, Math.min(before, -Math.sqrt(2 * GRAVITY * Math.max(least, left * force)))); // a hit never slows a climb
-  o.vx = Math.max(-95, Math.min(95, o.vx * 0.6 + (b.vx / sp) * 60 + (s.rng() - 0.5) * 140));
+  const luck = more ? 1 : 0.65 + 0.7 * s.rng(); // so that the height of a throw cannot be foreseen either
+  const least = before > 0 && !more ? THROW + luck * (KICK * comboPush(s.combo) ** 2 * force - THROW) / (1 + (Math.max(0, -left) / 250) ** 2) : 20;
+  // Nor is a hit on the way up ever lost: it adds to the height the thing was bound for, less and less above the ceiling.
+  const bound = before < 0 ? before * before / (2 * GRAVITY) : 0;
+  const extra = before < 0 && !more ? bound + RISE * luck * force * (w.auto ? 0.5 : 1) / (1 + (Math.max(0, bound - left) / 120) ** 2) : 0;
+  o.vy = Math.max(o.vy, Math.min(before, -Math.sqrt(2 * GRAVITY * Math.max(least, extra, left * force)))); // a hit never slows a climb
+  o.vx = Math.max(-SIDE, Math.min(SIDE, o.vx * 0.4 + (b.vx / sp) * 60 + (s.rng() - 0.5) * 200));
+  o.curve = o.slow ? 0 : (s.rng() - 0.5) * 2 * CURVE; // the lessons fly straight, for their mark
   o.flash = 0.15;
   s.score += points;
   s.earned += points;
@@ -533,8 +541,10 @@ function substep(s, h) {
     const e = s.event?.age >= WARN ? s.event.kind : null, k = o.vy > 0 ? haste(s) : 1;
     const slow = o.slow && o.vy > 0;
     o.vy = Math.min(slow ? SINK : FALL * k, o.vy + GRAVITY * k * (slow ? SLOW : 1) * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
+    if (o.curve) o.vx = Math.max(-SIDE, Math.min(SIDE, o.vx + o.curve * h));
     o.x += o.vx * h;
     o.y += o.vy * h;
+    if (o.x < o.r || o.x > W - o.r) o.curve = -(o.curve ?? 0); // it leaves the wall for good
     if (o.x < o.r) {
       o.x = o.r;
       o.vx = Math.abs(o.vx);

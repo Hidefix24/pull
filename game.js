@@ -6,7 +6,7 @@ import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, g
 import { drawArmory, armoryAction, prices, names, loadKits, newView, applyPart, skins, pickFinish, buySkin, ammoAction, ammoKeys, buyAmmo, pickAmmo, loadGuns, buyGun, step, takeGun, sendBack, moveGuns, pull, turnTo } from './armory.js';
 import { UNLOCK, nearest, losses, levelOf, loadXp, loadMet, need } from './levels.js';
 import { weapon, muzzle, recoil } from './weapon.js';
-import { text, armsRow } from './type.js';
+import { text, measure, armsRow } from './type.js';
 import { drawGameOver, overAction, REPLAY } from './gameover.js';
 import { card, send } from './share.js';
 import { drawPause, pauseAction } from './pause.js';
@@ -612,6 +612,16 @@ function drawBonus() {
   outlined(burst.bomb?'-1 VIE':'+'+burst.won,x,Math.round(y),burst.bomb?k-1:k,burst.bomb?'#ff6269':gold);
   if(burst.gold) outlined('+'+S.GOLD*sim.pay+' CR',x,Math.round(y)+18,1,gold);
 }
+// Beside the last tap, on the side with more room, so that the finger does not hide it, and above the gun.
+function drawEmpty() {
+  if(!sim.reloading || S.rounds(sim)) return;
+  const title='CHARGEUR VIDE', w=measure(title,1)+10, h=19, gap=18+(still()?0:Math.round(6*Math.exp(-18*shotAge)));
+  const x=Math.max(4,Math.round(aim.x<W/2?aim.x+gap:aim.x-gap-w)), y=Math.round(Math.max(4,Math.min(GROUND_Y-80,aim.y-h/2)));
+  rect(ink,x-1,y-1,w+2,h+2); rect('#ff6269',x,y,w,h); rect('#2a1a24',x+1,y+1,w-2,h-2);
+  label(title,x+w/2,y+5,white,1,'center');
+  rect('#4b3a4a',x+5,y+13,w-10,2);
+  rect(gold,x+5,y+13,Math.round((w-10)*(1-sim.reloading/S.WEAPONS[sim.weapon].reload)),2);
+}
 // The picture jolts with the shot, and again when the revolver hits. What it uncovers keeps its old pixels.
 function jolt() {
   if(!shaking || sim.over) return;
@@ -771,6 +781,7 @@ function render(dt) {
     if(saved.age<1) inWorld(drawSaved);
     if(extras.length) inWorld(()=>extras.forEach(e=>drawExtra(ctx,e)));
     drawWeather(false);
+    if(!sim.over) drawEmpty(); // behind the things
     for(const o of sim.objects) drawTarget(o);
     if(!sim.over && sim.objects[0]?.slow) drawLead(sim.objects[0]);
     drawAnimals();
@@ -835,7 +846,7 @@ function frame(now) {
         }
         if (kind === 'reload' && empty && taught < 3) {
           taught++;
-          praise = { title: 'CHARGEUR VIDE', note: 'TOUCHE ICI AVANT', color: gold, age: 0 };
+          praise = { title: 'N’ATTENDS PAS', note: 'RECHARGE ICI', color: gold, age: 0 };
           save();
         }
         if (kind === 'planeHit') tally = { x, y, age: 0, title: 'BANDEROLE !', str: '+' + S.BANNER * sim.pay + ' CR', color: gold };

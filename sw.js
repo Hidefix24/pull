@@ -1,4 +1,4 @@
-const CACHE = 'clay-bounce-v92';
+const CACHE = 'clay-bounce-v93';
 const FILES = ['./', './index.html', './sim.js', './game.js', './weapon.js', './art.js', './type.js', './sound.js', './clay.js', './events.js', './gameover.js', './share.js', './pause.js', './mesh.js', './models.js', './render3d.js', './armory.js', './rack.js', './levels.js', './wall.js', './sky.js', './title.js', './album.js', './logo.js', './things.js', './reactions.js', './192.png', './512.png', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
