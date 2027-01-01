@@ -49,7 +49,11 @@ const BIRD_R = 9;
 const RAIN = 1.25; // wet things fall faster
 const FLOAT = 0.35; // share of the weight that is left
 // Things come down faster as the points add up, up to 1.6 times. The climb stays the same, so do the heights.
-export const haste = (s) => 1 + 0.6 * Math.min(1, s.earned / 500);
+// In an endless game it is the height that counts, without an end.
+export const haste = (s) => s.endless ? 1 + s.cam / 6000 : 1 + 0.6 * Math.min(1, s.earned / 500);
+// Once the picture has climbed, a thing sinks slower: there is no field left to catch it above, and a weapon must have time to be reloaded.
+export const SKY = 110; // fastest fall up there, in px/s
+const fastest = (s) => FALL + (SKY - FALL) * Math.min(1, s.cam / 150);
 // A hit pays more in a row of hits, and when it saves the thing at the last moment. Both add up.
 export const CLOSE = 0.18; // seconds left before the ground
 const CLOSE_GAIN = 3;
@@ -57,8 +61,10 @@ export const comboOf = (n) => (n >= 12 ? 3 : n >= 5 ? 2 : 1);
 // The row also sends things higher: a stronger push, and px added to how far they may climb. Added, not multiplied: it matters most in the first levels.
 const comboPush = (n) => [1, 1.35, 1.7][comboOf(n) - 1];
 const comboRoom = (n) => 200 * (comboOf(n) - 1);
-export const untilGround = (o) => (o.vy > 0 ? (LAND_Y - o.r - o.y) / o.vy : Infinity);
-export const isClose = (o) => o.kind !== 'bomb' && untilGround(o) <= CLOSE;
+// How low the bottom of a thing may come before it is lost: the field, or once the picture has climbed away from it, just out of the picture.
+const lowest = (o, cam) => Math.min(LAND_Y, GROUND_Y - cam + 2 * o.r);
+export const untilGround = (o, cam) => (o.vy > 0 ? (lowest(o, cam) - o.r - o.y) / o.vy : Infinity);
+export const isClose = (o, cam) => o.kind !== 'bomb' && untilGround(o, cam) <= CLOSE;
 export const GOLD = 30; // credits for blowing up a golden thing
 const GOLD_ODDS = 1 / 20;
 export const GOLD_WAIT = 30; // things in a row without gold, from one game to the next; the one after is golden for sure
@@ -179,7 +185,7 @@ function mulberry32(a) {
   };
 }
 
-export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, dry = 0, lessons = 0, place = 'country', bossFrom = bossScore(0) } = {}) {
+export function createSim(seed = 1, { spawning = true, events = true, thing = 0, risky = false, endless = false, dry = 0, lessons = 0, place = 'country', bossFrom = bossScore(0) } = {}) {
   return {
     rng: mulberry32(seed),
     place, // id in PLACES
@@ -190,6 +196,7 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     t: 0,
     score: 0,
     risky,
+    endless, // nothing breaks: one thing, sent as high as it goes
     lives: risky ? 1 : START_LIVES,
     pay: risky ? 2 : 1, // credits for one point, and times the gifts
     dropped: 0, // lives lost on the ground
@@ -197,9 +204,9 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
     struck: 0, // lives lost to what a boss threw
     boss: null, // the fight, see boss.js: nothing else comes while it lasts
     bossRound: 0, // fights so far
-    bossFrom, // points that bring the next one
+    bossFrom: endless ? Infinity : bossFrom, // points that bring the next one
     lastBoss: null,
-    lessons, // things still to be thrown slowly, for someone who never played
+    lessons: endless ? 0 : lessons, // things still to be thrown slowly, for someone who never played
     dry, // things thrown since the last golden one
     over: false,
     weapon: 0,
@@ -337,7 +344,7 @@ function spawnObject(s) {
     launch: LAUNCH,
     kind: special,
     thing: special ? 0 : drawThing(s, s.fresh),
-    gold: !special && ((s.rng() < GOLD_ODDS && !opening) || s.dry >= GOLD_WAIT),
+    gold: !special && !s.endless && ((s.rng() < GOLD_ODDS && !opening) || s.dry >= GOLD_WAIT),
     flash: 0,
   });
   if (slow) {
@@ -354,7 +361,7 @@ export const eventGap = (luck) => 15 + 10 * luck;
 
 // Like cards from a pack: what already came waits for the rest of what can come at this height.
 function drawEvent(s) {
-  const can = eventsOf(s.place).filter((k) => s.cam <= (HIGHEST[k] ?? Infinity) && s.cam >= (LOWEST[k] ?? 0));
+  const can = eventsOf(s.place).filter((k) => !(s.endless && ['bomb', 'armor'].includes(k)) && s.cam <= (HIGHEST[k] ?? Infinity) && s.cam >= (LOWEST[k] ?? 0));
   let pool = can.filter((k) => !s.past.includes(k));
   if (!pool.length) {
     s.past = s.past.filter((k) => !can.includes(k));
@@ -474,17 +481,17 @@ function bounce(s, o, b, x, y) {
   const armor = o.kind === 'armor';
   const thing = armor ? 0 : o.thing ?? s.thing; // under its steel the armoured one is a clay, whatever else flies in this game
   const w = loaded(b.weapon, b.ammo);
-  const damage = (0.1 + 0.32 * s.rng()) * w.power * (armor ? 0.5 : 1) / THINGS[thing].tough;
+  const damage = s.endless ? 0 : (0.1 + 0.32 * s.rng()) * w.power * (armor ? 0.5 : 1) / THINGS[thing].tough;
   const more = o.shot === b.shot; // another pellet of the same shot: more damage and push, no more points
   // Hits on a thing that still climbs pay, but do not count: spraying brings no faster combo than aiming.
-  const close = more ? o.hit.close : isClose(o);
+  const close = more ? o.hit.close : isClose(o, s.cam);
   if (!more) {
     if (o.vy > 0) s.combo += w.pellets ? 0.5 : 1; // a shotgun hardly ever misses
     const combo = comboOf(s.combo);
     o.gain = close ? CLOSE_GAIN + (combo > 1 ? combo : 0) : combo;
   }
   const points = more ? 0 : w.points * o.gain;
-  if (w.burn) {
+  if (w.burn && !s.endless) {
     // Every pellet adds to the fire of its shot; the next shot lights a new one.
     const rate = 0.26 * w.burn * (armor ? 0.5 : 1) / THINGS[thing].tough / BURNING;
     o.burn = { left: BURNING, rate: rate + (more && o.burn ? o.burn.rate : 0) };
@@ -500,8 +507,9 @@ function bounce(s, o, b, x, y) {
   const push = BOUNCE_VY * w.lift * comboPush(s.combo) * (0.72 + 0.5 * s.rng());
   const before = o.vy;
   o.vy = more ? o.vy - 20 : Math.min(push, o.vy + 0.3 * push);
+  // No ceiling at all in an endless game: each throw is worth the last one.
   // A falling thing always gets a real throw, even above its ceiling: the ceiling only holds back what still climbs.
-  const left = ceiling(thing, o.health) + comboRoom(s.combo) - (LAND_Y - o.r - o.y);
+  const left = s.endless ? 0 : ceiling(thing, o.health) + comboRoom(s.combo) - (LAND_Y - o.r - o.y);
   const strong = 0.4 + 0.6 * (w.lift + 0.03 * ((w.pellets ?? 1) - 1));
   // The plaster clay: the first weapons stay below its reach, as the height opens the next ones. Those that were bought go beyond.
   const force = THINGS[thing].level ? strong : Math.max(1, strong - 0.25);
@@ -532,8 +540,8 @@ function blowUp(s, o, gain) {
   s.boom = { x: o.x, y: o.y, hit: o.hit, bonus, gold: o.gold };
 }
 
-// The picture climbs with the clay and comes down with it. In between lies a band where it stands still.
-const HIGH = 60, LOW = 150;
+// The picture climbs with the thing and stays up there (asked by the player): what is won is won, and what falls out of it is lost.
+const HIGH = 60;
 function follow(s, h) {
   const [o] = s.objects;
   if (!o) {
@@ -542,10 +550,9 @@ function follow(s, h) {
     return;
   }
   if (o.launch > 0) return;
-  const goal = Math.max(0, Math.min(Math.max(s.cam, HIGH - o.y), LOW - o.y));
+  const goal = Math.max(s.cam, HIGH - o.y);
   s.cam += (goal - s.cam) * (1 - Math.exp(-10 * h));
-  s.cam = Math.max(s.cam, 32 - o.y); // never out of the picture
-  if (s.cam < 0.05) s.cam = 0;
+  s.cam = Math.max(s.cam, 32 - o.y); // never out of the picture by the top
 }
 
 function substep(s, h) {
@@ -575,7 +582,7 @@ function substep(s, h) {
     const o = s.objects[i];
     const e = s.event?.age >= WARN ? s.event.kind : null, k = o.vy > 0 ? haste(s) : 1;
     const slow = o.slow && o.vy > 0;
-    o.vy = Math.min(slow ? SINK : FALL * k, o.vy + GRAVITY * k * (slow ? SLOW : 1) * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
+    o.vy = Math.min(slow ? SINK : Math.max(fastest(s) * k, o.vy - 600 * h), o.vy + GRAVITY * k * (slow ? SLOW : 1) * (e === 'rain' ? RAIN : e === 'float' ? FLOAT : 1) * h);
     if (o.curve) o.vx = Math.max(-SIDE, Math.min(SIDE, o.vx + o.curve * h));
     o.x += o.vx * h;
     o.y += o.vy * h;
@@ -599,7 +606,7 @@ function substep(s, h) {
         continue;
       }
     }
-    if (o.y + o.r >= LAND_Y && o.vy > 0) {
+    if (o.y + o.r >= lowest(o, s.cam) && o.vy > 0) {
       s.objects.splice(i, 1);
       s.spawnTimer = RESPAWN;
       if (o.kind === 'bomb') {

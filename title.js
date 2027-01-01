@@ -77,7 +77,13 @@ function word(c,str,x,y,k,[top,body,low],time) {
 const clay=createClay(0);
 const row=THINGS.map((_,i)=>createClay(i,undefined,i));
 let last=0, came=0, struck=0; // came: when the title was last entered
-export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,risky,place}) {
+// The ways to play, in the order of the button. Saves know them by their key.
+export const MODES={
+  normal:{label:'NORMAL',color:cream},
+  risky:{label:'RISQUÉ',color:'#ff7662',help:'UNE SEULE VIE, CRÉDITS DOUBLÉS'},
+  endless:{label:'INFINI',color:'#8fd3ff',help:'OBJET INCASSABLE : MONTE !'},
+};
+export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,mode,place}) {
   room??=paint();
   c.drawImage(room,0,0);
   for(const turning of [clay,...met.slice(-3).map(i=>row[i])]) advance(turning,Math.min(.05,Math.max(0,time-last)));
@@ -109,20 +115,22 @@ export function drawTitle(c,time,{gun,kit,name,best,peak,credits,persistent,met,
   text(c,name,180,392,2,'#d9bd8a','center');
   text(c,'RECORD',42,446,2,'#c9a57c');
   text(c,String(best),42+measure('RECORD',2)+8,446,2,cream);
-  const high=peak || '0 KM';
-  text(c,high,318,446,2,cream,'right');
-  text(c,'ALTITUDE',318-measure(high,2)-8,446,2,'#c9a57c','right');
+  if(mode!=='endless') {
+    const high=peak || '0 KM';
+    text(c,high,318,446,2,cream,'right');
+    text(c,'ALTITUDE',318-measure(high,2)-8,446,2,'#c9a57c','right');
+  }
 
   drawThings(c,met);
   armsRow(c,ARMS,credits);
   if(!persistent) text(c,'SAUVEGARDE IMPOSSIBLE',180,410,2,'#ff9273','center');
-  else if(risky) {
+  else if(MODES[mode].help) {
     c.fillStyle=ink; c.fillRect(28,403,304,21);
-    text(c,'UNE SEULE VIE, CRÉDITS DOUBLÉS',180,410,2,'#ff9273','center');
+    text(c,MODES[mode].help,180,410,2,MODES[mode].color,'center');
   }
   panel(c,MODE.x,MODE.y,MODE.w,MODE.h);
   text(c,'MODE',MODE.x+MODE.w/2,MODE.y+7,2,'#c9a57c','center');
-  text(c,risky?'RISQUÉ':'NORMAL',MODE.x+MODE.w/2,MODE.y+28,3,risky?'#ff7662':cream,'center');
+  text(c,MODES[mode].label,MODE.x+MODE.w/2,MODE.y+28,3,MODES[mode].color,'center');
   panel(c,PLACE.x,PLACE.y,PLACE.w,PLACE.h);
   text(c,'NIVEAU',PLACE.x+PLACE.w/2,PLACE.y+7,2,'#c9a57c','center');
   text(c,place.label,PLACE.x+PLACE.w/2,PLACE.y+25,2,place.id==='north'?'#8fd3ff':cream,'center');

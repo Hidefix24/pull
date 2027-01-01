@@ -865,7 +865,7 @@ function doubleBarrel() {
   reflex(P,.1,1.46,[0,1.6,0],'frame');
   lamp(P,1.9,.4,[2.2,-1.4,0]);
   silencer(P,6.1,[3.2,1.3,0]);
-  return Object.assign(P,{muzzle:6.04,canMuzzle:9.9,rear:-2.3,lamp:[5.7,-.24,0],port:null});
+  return Object.assign(P,{muzzle:6.04,canMuzzle:9.9,rear:-2.3,lamp:[5.7,-.24,0],port:null,hinge:['barrel','brake','joint','under','rounds','front','light','can']}); // hinge: what tips down to load it
 }
 
 function marksman() {
@@ -1025,7 +1025,7 @@ function rocketLauncher() {
   lamp(P,1.5,.5,[1.4,-1.2,0]);
   silencer(P,5.9,[2.8,0,0]);
   t('metal','gun',[[4.1,.38],[4.3,.44],[5.5,.36],[5.6,.2]],.05);
-  return Object.assign(P,{muzzle:9.54,canMuzzle:9.7,rear:-3.6,lamp:[5.3,-.14,0],port:null});
+  return Object.assign(P,{muzzle:9.54,canMuzzle:9.7,rear:-3.6,lamp:[5.3,-.14,0],port:null,loads:'brake'}); // the rocket goes in by the front
 }
 
 // The name on the title. Each letter is a group of its own; centres: the point it turns round.

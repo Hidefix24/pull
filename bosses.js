@@ -137,7 +137,7 @@ export function drawBoss(c,{id,x,y,dir,age,flash,gone,beaten,throwIn,shots:air},
   if(beaten) for(let i=0;i<7;i++) { const t=(gone*1.6+i/7)%1; c.globalAlpha=.7*(1-t); c.fillStyle=i%2?'#cfc3bd':'#8d8288'; const r=2*Math.round(3+5*t); c.fillRect(cx+14*Math.sin(i*2.4)-r,cy+20+60*t-r,2*r,2*r); }
   c.globalAlpha=1;
 }
-export function drawShot(c,id,{x,y,left,hard,age,n},size,still) {
+export function drawShot(c,id,{x,y,left,age,n},size,still) {
   const picture=(made['shot'+id]??=outlined(24,22,1,shots[id])), s=2*size, cx=Math.round(2*x), cy=Math.round(2*y);
   c.save();
   c.imageSmoothingEnabled=false;
@@ -145,8 +145,7 @@ export function drawShot(c,id,{x,y,left,hard,age,n},size,still) {
   if(!still) c.rotate(Math.round(6*Math.sin(age*3+n))*.06);
   c.drawImage(picture,Math.round(-12*s),Math.round(-11*s),Math.round(24*s),Math.round(22*s));
   c.restore();
-  if(!hard) return;
-  // A hard one wears two iron bands, one for each shot it takes.
+  // It wears an iron band for each shot it takes.
   for(let i=0;i<left;i++) { const r=Math.round((14+4*i)*size*1.6); c.fillStyle=i?'#c6d0dc':'#ffcb57'; for(let k=0;k<20;k++) { const a=k*Math.PI/10+(still?0:age*(i?-1:1)); if(k%5<3) c.fillRect(Math.round(cx+Math.cos(a)*r)-2,Math.round(cy+Math.sin(a)*r)-2,4,4); } }
 }
 export function burstShot(c,{id,x,y,age,big}) {

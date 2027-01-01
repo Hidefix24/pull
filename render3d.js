@@ -34,13 +34,16 @@ function place([tx,ty,tz],axis=2,angle=0,pivot=[0,0,0]) {
 }
 
 // Which groups are seen, and where each one stands.
-export function arrange(gun,kit,gap=0,{slide=0,turn=0,hammer=0,spent=[]}={}) {
+export function arrange(gun,kit,gap=0,{slide=0,turn=0,hammer=0,spent=[],mag=[0,0,0],swing=0,open=0,shells=0}={}) {
   return Object.entries(gun.groups).flatMap(([name,g])=>{
     if(g.kit==='spent') return spent.map(({at,axis,angle})=>({g,m:place(at,axis,angle)}));
     if(g.kit && (g.kit[0]==='!'?kit[g.kit.slice(1)]:!kit[g.kit])) return [];
-    if(g.inside && gap<.02) return [];
+    if(g.inside && gap<.02 && !open) return [];
     const k=ease(gap*1.4-g.late), t=g.apart.map(v=>v*k);
     if(name==='slide' || g.rides==='slide' || name==='handle') t[0]-=slide;
+    if(name==='mag' || gun.loads===name) mag.forEach((v,i)=>{ t[i]+=v; });
+    if(name==='cylinder' || g.rides==='cylinder') { t[1]-=.35*swing; t[2]+=swing; }
+    if(open && gun.hinge.includes(name)) { if(name==='rounds') t[0]-=shells; return [{g,m:place(t,2,-open,[1.5,.4,0])}]; }
     if(name==='cylinder' || g.rides==='cylinder') return [{g,m:place(t,0,turn,[0,.62,0])}];
     if(name==='hammer') return [{g,m:place(t,2,hammer,[-1.6,.8,0])}];
     return [{g,m:place(t)}];

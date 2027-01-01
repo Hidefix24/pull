@@ -12,19 +12,19 @@ export const BOSSES = [
 const FROM = [100, 300, 700, 1200];
 export const bossScore = (round) => FROM[round] ?? FROM.at(-1) + 600 * (round - FROM.length + 1);
 // How many hits of the first pistol it stands.
-export const bossHealth = (round) => Math.min(44, 14 + 6 * round);
+export const bossHealth = (round) => Math.min(36, 14 + 3 * round);
 export const BOSS_LASTS = 45; // seconds before it leaves by itself
 export const BOSS_GIFT = 40; // credits for beating it
 export const BOSS_R = 20;
 export const ENTER = 1.6; // seconds it takes to come down
 export const LEAVE = 1.5; // seconds to watch it go
 export const AIM = 0.4; // seconds its arm is up before it throws
-export const MOST_SHOTS = 2;
-// The slow weapons, those without heat, must also shoot down what it throws: they hit it harder, and break a hard throw at once.
+export const MOST_SHOTS = 3;
+// The slow weapons, those without heat, must also shoot down what it throws: they hit it harder, and break its throws at once.
 const HEAVY = 1.9;
 const SHOT_R = 10, REST = 56;
-const shotGap = (round) => Math.max(2.1, 2.7 - 0.12 * round);
-const shotTime = (round) => Math.max(2.8, 3.6 - 0.15 * round); // seconds to cross the picture
+const shotGap = (round) => Math.max(1.5, 1.8 - 0.05 * round);
+const shotTime = (round) => Math.max(2.2, 2.4 - 0.05 * round); // seconds to cross the picture
 // They come towards us.
 export const shotSize = (p) => 0.8 + 0.6 * Math.min(1, Math.max(0, p.y / GROUND_Y));
 
@@ -78,8 +78,8 @@ export function runBoss(s, h) {
   if (b.throwIn <= 0) {
     // To one side of the gun, so that it hides nothing.
     const left = s.rng() < 0.5, to = (left ? 22 : W - 62) + 40 * s.rng(), y = b.y + 8, vy = -50, T = shotTime(s.bossRound);
-    const hits = s.bossRound && s.rng() < Math.min(0.6, 0.25 * s.bossRound) ? 2 : 1;
-    b.shots.push({ n: s.nextId++, x: b.x, y, vx: (to - b.x) / T, vy, pull: (2 * (GROUND_Y - y - vy * T)) / T ** 2, left: hits, hard: hits > 1, age: 0 });
+    const hits = s.rng() < Math.min(0.5, 0.08 * s.bossRound) ? 3 : 2; // of the first pistol
+    b.shots.push({ n: s.nextId++, x: b.x, y, vx: (to - b.x) / T, vy, pull: (2 * (GROUND_Y - y - vy * T)) / T ** 2, left: hits, age: 0 });
     b.throwIn = shotGap(s.bossRound);
     s.news.push({ kind: 'bossThrow', x: b.x, id: b.id });
   }
@@ -126,9 +126,9 @@ export function hitBoss(s, bullet, bx, by, w) {
   }
   if (target.shot === bullet.shot) return true;
   target.shot = bullet.shot;
-  target.left -= w.heat && w.power < 1.3 ? 1 : 2;
+  target.left -= !w.heat ? 3 : w.power < 1.3 ? 1 : 2;
   if (target.left > 0) {
-    target.vy = Math.min(target.vy, -40);
+    target.vy *= 0.4;
     s.news.push({ kind: 'shotHit', x: target.x, y: target.y, id: b.id });
     return true;
   }

@@ -1,6 +1,6 @@
 import { backdrop, birds, windy } from './wall.js';
 import { drawSky } from './sky.js';
-import { drawTitle, titleAction } from './title.js';
+import { drawTitle, titleAction, MODES } from './title.js';
 import { drawAlbum, albumAction } from './album.js';
 import { gust, leaves, birdShadow, drawBird, feathers, fuse, fireball, flames, groundBlast, hurtRim, rain, fog, stormSky, bolt, saucer, crate, plane, floating, hole, geese, aurora, shooting } from './events.js';
 import { drawArmory, armoryAction, prices, names, loadKits, newView, applyPart, skins, pickFinish, buySkin, ammoAction, ammoKeys, buyAmmo, pickAmmo, loadGuns, buyGun, step, takeGun, sendBack, moveGuns, pull, turnTo } from './armory.js';
@@ -48,7 +48,8 @@ let lessons = 0; // slow things a new player has still to meet, kept in the save
 let was = { credits: 0, peak: 0 }; // before this game
 let sharing = null; // the picture on its way, from the touch until the finger is lifted
 let sent = 9; // seconds since a picture was saved
-let taught = 0; // how many times an empty weapon came with an explanation, kept in the save
+const TOLD = 6;
+let handed = 0; // times the weapon ran empty by itself, kept in the save. TOLD once the player reloads by hand or had enough time to read how.
 let warned = 0; // how many bombs came with an explanation, kept in the save
 let plumes = { x: 0, y: 0, age: 9 }; // a bird that was hit
 let blast = { x: 0, y: 0, age: 9 }; // a grenade that went off
@@ -64,7 +65,8 @@ let hold = 0; // the picture stands still for an instant on impact
 let shopping=location.hash==='#armurerie';
 let album=null; // while it is open, the thing picked in it, index in THINGS
 let place=S.PLACES[0].id; // where the next game is played, id in S.PLACES
-let risky=false; // the mode chosen on the title: one life, twice the credits
+let mode='normal'; // chosen on the title, key in MODES
+let far=0; // greatest height of the endless games, in px. It opens no weapon: up there is too easy to reach.
 let dry=0; // things thrown since the last golden one, over all games
 let view=newView();
 let drag=null;
@@ -107,8 +109,9 @@ try {
   if(Number.isFinite(data?.peak) && data.peak>=0) peak=data.peak;
   met=loadMet(data,free);
   if(Number.isSafeInteger(data?.warned) && data.warned>=0) warned=data.warned;
-  if(Number.isSafeInteger(data?.taught) && data.taught>=0) taught=data.taught;
-  risky=data?.risky===true;
+  if(Number.isSafeInteger(data?.handed) && data.handed>=0) handed=data.handed;
+  if(Number.isFinite(data?.far) && data.far>=0) far=data.far;
+  mode=Object.hasOwn(MODES,data?.mode)?data.mode:data?.risky===true?'risky':'normal'; // `risky`: saves from before the endless games
   if(S.PLACES.some(p=>p.id===data?.place)) place=data.place;
   if(Number.isSafeInteger(data?.dry) && data.dry>=0) dry=Math.min(S.GOLD_WAIT,data.dry);
   // Whoever has a save has played.
@@ -118,7 +121,7 @@ try {
 } catch { persistent=false; }
 
 function save() {
-  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,singing,buzzing,shaking,owned,kits,xp,guns,peak,warned,taught,lessons,risky,place,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
+  try { localStorage.setItem(key,JSON.stringify({free,credits,best,muted,singing,buzzing,shaking,owned,kits,xp,guns,peak,far,warned,handed,lessons,mode,place,dry,met:met.map(i=>S.THINGS[i].id),selected:sim.weapon})); }
   catch { persistent=false; }
 }
 
@@ -205,8 +208,8 @@ function start() {
   clearExtras();
   paused=false;
   const selected = sim.weapon;
-  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky, dry, lessons, place, ...(location.hash==='#boss' && { bossFrom: 0 }) }); // #boss: to try the fights, one comes at once
-  was = { credits, peak };
+  sim = S.createSim((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { risky: mode === 'risky', endless: mode === 'endless', dry, lessons, place, ...(location.hash==='#boss' && { bossFrom: 0 }) }); // #boss: to try the fights, one comes at once
+  was = { credits, peak, far };
   sent = 9;
   S.switchWeapon(sim, selected);
   started = true;
@@ -218,11 +221,11 @@ function start() {
   prevScore = 0;
   prevLives = sim.lives;
   crash.age = fizz.age = plumes.age = blast.age = lightning.age = tally.age = hurt.age = saved.age = row = 9;
-  pulse = risky ? 0.5 : 0; // the only heart of a risky game does not beat all along
+  pulse = sim.risky ? 0.5 : 0; // the only heart of a risky game does not beat all along
   beaten = false;
   record = false;
   streak = 0;
-  praise = risky ? { title: 'MODE RISQUÉ', note: 'CRÉDITS ×2', color: '#ff7662', age: 0 } : null;
+  praise = sim.risky ? { title: 'MODE RISQUÉ', note: 'CRÉDITS ×2', color: '#ff7662', age: 0 } : sim.endless ? { title: 'MODE INFINI', note: 'MONTE !', color: MODES.endless.color, age: 0 } : null;
   raised = false;
   due = null;
   clay = null;
@@ -378,7 +381,10 @@ canvas.addEventListener('pointerdown', (e) => {
   if(playing && p.x>=PAUSE.x && p.y>=PAUSE.y) return pause();
   if(!playing && p.x>=154 && p.y<26) return mute();
   if(started?p.y>=GROUND_Y:titleAction(p.x*2,p.y*2)==='arms') {
-    if(playing) return void S.reload(sim); // the armory is reached from the title and after the game
+    if(playing) {
+      if(S.reload(sim) && handed<TOLD) { handed=TOLD; save(); }
+      return;
+    } // the armory is reached from the title and after the game
     shopping=true;
     view=newView(sim.weapon);
     sound('swap');
@@ -388,7 +394,7 @@ canvas.addEventListener('pointerdown', (e) => {
     const action=titleAction(p.x*2,p.y*2);
     if(action==='play') return start();
     if(action==='album') album=met.at(-1);
-    if(action==='mode') { risky=!risky; save(); }
+    if(action==='mode') { const all=Object.keys(MODES); mode=all[(all.indexOf(mode)+1)%all.length]; save(); }
     if(action==='place') {
       place=S.PLACES[(S.PLACES.findIndex(p=>p.id===place)+1)%S.PLACES.length].id;
       save();
@@ -509,21 +515,25 @@ function drawBackground() {
 
 // Everything about the clay is drawn as far off as the field it falls into: small, hazy, with its shadow on the grass.
 const FIELD=2*(S.LAND_Y-S.OBJECT_R)+8;
+// Up there what is lost leaves by the bottom of the picture: the last moment shows there.
+const line=()=>Math.min(FIELD,2*(S.GROUND_Y-sim.cam)-6);
 function drawTarget(o) {
   const x=Math.round(2*o.x), y=Math.round(2*o.y), size=S.closeness(o)*(o.grown ?? 1);
   inWorld(()=>{
   const near=Math.max(0,1-(FIELD-y)/400), wide=Math.round(7+10*near);
   ctx.globalAlpha=(.2+.4*near)/S.closeness(o)**3;
   // The shadow turns to gold as the last moment comes: from then on a hit pays more.
-  const soon=o.kind!=='bomb' && S.untilGround(o)<.5, now=S.isClose(o), shadow=now?'#ffe98a':soon?'#b98a2c':'#1d2419';
+  const soon=o.kind!=='bomb' && S.untilGround(o,sim.cam)<.5, now=S.isClose(o,sim.cam), at=line(), shadow=now?'#ffe98a':soon?'#b98a2c':'#1d2419';
   if(soon) ctx.globalAlpha=now?1:.7;
-  rect(shadow,x-wide,FIELD,2*wide,2);
-  rect(shadow,x-wide+2,FIELD-1,2*wide-4,4);
+  if(soon || at===FIELD) {
+    rect(shadow,x-wide,at,2*wide,2);
+    rect(shadow,x-wide+2,at-1,2*wide-4,4);
+  }
   ctx.globalAlpha=1;
   if(clay) {
     drawClay(ctx,clay,x,y,size);
     drawChips(ctx,clay,x,y);
-    if(o.gold) glints(x,y,size);
+    if(o.gold || sim.endless) glints(x,y,size);
     if(o.burn) flames(ctx,x,y,size,last/1000);
     if(o.kind==='bomb') fuse(ctx,clay,x,y,S.closeness(o),last/1000);
   }
@@ -542,6 +552,7 @@ function drawLead(o) {
     rect(color,x+i*r+d,y+j*r-(j>0?4:0),1,5);
   }
   rect(gold,x-1,y-1,2,2);
+  outlined('VISER ICI',Math.max(26,Math.min(W-26,x)),y<fromY?y-r-9:y+r+5,1,gold); // on the far side from the thing, so as not to hide it
 }
 // Three small stars on a golden thing, each in its turn.
 function glints(x,y,size) {
@@ -554,14 +565,14 @@ function glints(x,y,size) {
 }
 // Saved at the last moment: a bolt out of the field where the thing was, and what it is called.
 function drawSaved() {
-  const {x,age}=saved;
+  const {x,age,at:low}=saved;
   if(age>1) return;
   const at=Math.round(2*x), wide=still()?70:Math.round(30+90*Math.min(1,age/.15));
   if(age<.35) {
     ctx.globalAlpha=1-age/.35;
-    rect('#ffe98a',at-wide,FIELD,2*wide,2);
-    rect('#fffbe0',at-wide/2,FIELD-1,wide,4);
-    [[0,4],[-8,10],[-2,10],[-10,18],[-4,18],[-14,30]].forEach(([i,j],k)=>{ for(const s of [-1,1]) rect(k%2?'#fffbe0':'#ffcb57',at+s*(wide*.6+i)-2,FIELD-j-8,4,10); });
+    rect('#ffe98a',at-wide,low,2*wide,2);
+    rect('#fffbe0',at-wide/2,low-1,wide,4);
+    [[0,4],[-8,10],[-2,10],[-10,18],[-4,18],[-14,30]].forEach(([i,j],k)=>{ for(const s of [-1,1]) rect(k%2?'#fffbe0':'#ffcb57',at+s*(wide*.6+i)-2,low-j-8,4,10); });
     ctx.globalAlpha=1;
   }
   const str='IN EXTREMIS !';
@@ -583,13 +594,13 @@ function tellRow(before) {
 }
 // A lost clay breaks in the field.
 const debris=i=>{ const ramp=rampOf(i); return ramp?[ramp[2],ramp[5]]:['#6e3038','#f08a48']; };
-function drawCrash({x:middle,age:t},colors) {
+function drawCrash({x:middle,age:t,at=FIELD},colors) {
   if(t>.6) return;
   inWorld(()=>{
   for(let i=0;i<9;i++) {
-    const a=i*2.4, x=2*middle+Math.cos(a)*(5+44*t), y=FIELD-Math.abs(Math.sin(a))*70*t+130*t*t;
-    if(i%3===0) { const r=Math.round(7*Math.sin(Math.PI*t/.6)); rect('#c9b08a',x-r,FIELD-r-12*t,2*r,r); }
-    if(y<=FIELD+2) rect(colors[i%2],x,y,2,2);
+    const a=i*2.4, x=2*middle+Math.cos(a)*(5+44*t), y=at-Math.abs(Math.sin(a))*70*t+130*t*t;
+    if(i%3===0) { const r=Math.round(7*Math.sin(Math.PI*t/.6)); rect('#c9b08a',x-r,at-r-12*t,2*r,r); }
+    if(y<=at+2) rect(colors[i%2],x,y,2,2);
   }
   });
 }
@@ -670,6 +681,16 @@ function drawEmpty() {
   rect('#4b3a4a',x+5,y+13,w-10,2);
   rect(gold,x+5,y+13,Math.round((w-10)*(1-sim.reloading/S.WEAPONS[sim.weapon].reload)),2);
 }
+// Until it has been done once: the bar of rounds can be touched. Beside the gun, over the bar.
+function drawHandy() {
+  const [o]=sim.objects;
+  if(o && !(o.launch>0) && o.y+sim.cam>185) return; // never over the target
+  if(handed>=TOLD || sim.boss || sim.reloading || S.rounds(sim)>.6*S.WEAPONS[sim.weapon].mag) return;
+  const lines=['TOUCHE LA BARRE','POUR RECHARGER'], w=Math.max(...lines.map(s=>measure(s,1)))+10, x=W-w-3, y=236, mid=x+w/2, hop=still()?0:Math.round(1.5*Math.sin(last/130));
+  rect(ink,x-1,y-1,w+2,24); rect(gold,x,y,w,22); rect('#2a1a24',x+1,y+1,w-2,20);
+  lines.forEach((s,i)=>label(s,mid,y+4+9*i,i?gold:white,1,'center'));
+  for(let i=0;i<5;i++) rect(gold,mid-4+i,y+24+i+hop,9-2*i,1);
+}
 // The picture jolts with the shot, and again when the revolver hits. What it uncovers keeps its old pixels.
 function jolt() {
   if(!shaking || sim.over) return;
@@ -743,7 +764,7 @@ function drawGauges() {
 }
 // The news of the moment, otherwise the score, quietly.
 function drawPraise() {
-  if(!praise || praise.age>2.4) return label(String(sim.score),105,298,'#9a8f8c',2,'center');
+  if(!praise || praise.age>2.4) return label(sim.endless?km(sim.top):String(sim.score),105,298,'#9a8f8c',2,'center');
   if(praise.age>2 && praise.age%.1<.05) return;
   label(praise.title,105,297,praise.color ?? '#93ebc0',1,'center');
   if(praise.note) label(praise.note,105,306,white,1,'center');
@@ -765,7 +786,7 @@ function announce({id,thing,gold:golden}) {
   if(golden) due={id,title:S.THINGS[thing].label+' EN OR',note:'+'+S.GOLD*sim.pay+' CRÉDITS',sound:'gold'};
   if(first) met.push(thing);
   dry=sim.dry;
-  lessons=sim.lessons;
+  if(!sim.endless) lessons=sim.lessons;
   save();
   raised=false;
 }
@@ -790,7 +811,7 @@ const LAYERS=[[15,'STRATOSPHÈRE'],[100,'ESPACE'],[300,'ORBITE']];
 function climb(from,to) {
   const [low,high]=[from,to].map(S.altitude), before=S.altitude(Math.max(from,peak));
   const layer=LAYERS.find(([at])=>low<at && at<=high);
-  const i=S.WEAPONS.findIndex((w,i)=>!guns[i] && before<w.altitude && w.altitude<=high);
+  const i=sim.endless?-1:S.WEAPONS.findIndex((w,i)=>!guns[i] && before<w.altitude && w.altitude<=high);
   if(i>=0) praise={title:S.WEAPONS[i].label,note:'ARME À ACHETER',color:S.WEAPONS[i].color,age:0};
   else if(layer) praise={title:layer[1],note:layer[0]+' KM',color:'#8fd3ff',age:0};
   else return;
@@ -831,13 +852,13 @@ function render(dt) {
     drawWeather(false);
     if(!sim.over) drawEmpty(); // behind the things
     for(const o of sim.objects) drawTarget(o);
-    if(!sim.over && sim.objects[0]?.slow) drawLead(sim.objects[0]);
     drawAnimals();
     if(!sim.over) drawFight();
     drawWeather(true);
     if(burst) inWorld(()=>drawBurst(ctx,burst));
     inWorld(()=>fireball(ctx,{...blast,x:2*blast.x,y:2*blast.y}));
-    weapon(ctx,sim.weapon,last/1000,shotAge,sim.over?{...aim,drop:900*Math.max(0,crash.age-.15)**2}:{...aim,drop:70*Math.sin(Math.PI*Math.min(1,sim.reloading/S.WEAPONS[sim.weapon].reload))},kits[sim.weapon],sim.over?[]:sim.bullets,S.WEAPONS[sim.weapon].heat && sim.hot,shots);
+    weapon(ctx,sim.weapon,last/1000,shotAge,sim.over?{...aim,drop:900*Math.max(0,crash.age-.15)**2}:{...aim,reload:sim.reloading && 1-sim.reloading/S.WEAPONS[sim.weapon].reload},kits[sim.weapon],sim.over?[]:sim.bullets,S.WEAPONS[sim.weapon].heat && sim.hot,shots);
+    if(!sim.over && sim.objects[0]?.slow) drawLead(sim.objects[0]); // over the gun, which would hide the words
     if(shotAge<.22 && !sim.over) {
       const radius=4+Math.round(shotAge*12);
       ctx.globalAlpha=1-shotAge/.22;
@@ -847,15 +868,17 @@ function render(dt) {
       }
       ctx.globalAlpha=1;
     }
+    if(!sim.over) drawHandy();
     jolt();
     if(!sim.over) { hurtRim(ctx,hurt.age); drawLives(); drawPraise(); if(!praise || praise.age>2.4) drawRow(); if(burst) drawBonus(); drawTally(); }
-    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:(sim.score+sim.gifts)*sim.pay,why:losses(sim),best,record,high:km(sim.top),next:nearest(sim.score,sim.thing,record?0:best,guns,credits,peak,was),sent:sent<3});
+    if(sim.over) drawGameOver(ctx,crash.age,{score:sim.score,won:(sim.score+sim.gifts)*sim.pay,why:losses(sim),best,record,high:km(sim.top),next:nearest(sim.score,sim.thing,record?0:best,guns,credits,peak,was),sent:sent<3,
+      ...sim.endless && {title:'ALTITUDE',score:km(sim.top).replace(' KM',''),best:km(far),high:sim.score+' PTS',next:{note:record?'JAMAIS ALLÉ AUSSI HAUT':`ENCORE ${Math.ceil(S.altitude(far)-S.altitude(sim.top)) || 1} KM POUR LE RECORD`}}});
     if(sim.over) drawSpeaker();
     else if(paused) drawPause(ctx,settings());
     else drawPauseButton();
     return;
   }
-  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best,peak:km(peak),credits,persistent,met,risky,place:S.PLACES.find(p=>p.id===place)});
+  drawTitle(ctx,last/1000,{gun:sim.weapon,kit:kits[sim.weapon],name:S.WEAPONS[sim.weapon].label,best:mode==='endless'?km(far) || '0 KM':best,peak:km(peak),credits,persistent,met,mode,place:S.PLACES.find(p=>p.id===place)});
   ctx.scale(2,2);
   drawSpeaker();
 }
@@ -891,12 +914,11 @@ function frame(now) {
           save();
         }
         if (kind === 'lessonLost') {
-          crash = { x, age: 0, thing: clay?.thing };
+          crash = { x, age: 0, at: line(), thing: clay?.thing };
           sound('miss', { pan: pan(x) });
         }
-        if (kind === 'reload' && empty && taught < 3) {
-          taught++;
-          praise = { title: 'N’ATTENDS PAS', note: 'RECHARGE ICI', color: gold, age: 0 };
+        if (kind === 'reload' && empty && handed < TOLD) {
+          handed++;
           save();
         }
         if (kind === 'planeHit') tally = { x, y, age: 0, title: 'BANDEROLE !', str: '+' + S.BANNER * sim.pay + ' CR', color: gold };
@@ -943,19 +965,20 @@ function frame(now) {
         sound(kind, { pan: pan(x), small });
       }
       // Kept with the crash: the next one may be thrown while its debris still flies. Under the armour, the level's colours.
-      if (sim.lives < lives && !(crash.air && crash.age === 0)) crash = { x, age: 0, thing: clay?.kind ? sim.thing : clay?.thing };
+      if (sim.lives < lives && !(crash.air && crash.age === 0)) crash = { x, age: 0, at: line(), thing: clay?.kind ? sim.thing : clay?.thing };
       climb(top, sim.top);
       if (sim.hits > hits || sim.booms > booms) { // the last pellets may blow it up without counting as a hit
         if (sim.hits > hits) streak++;
         const { boom } = sim, gone = sim.booms > booms;
         if (sim.hits > hits && (gone ? boom : sim.objects[0]).hit.close) {
-          saved = { x: (gone ? boom : sim.objects[0]).x, age: 0 };
+          saved = { x: (gone ? boom : sim.objects[0]).x, age: 0, at: line() };
           sound('close', { pan: pan(saved.x) });
         }
         const up = learn((gone ? boom : sim.objects[0]).hit.weapon, sim.earned - earned);
         const ring = clay?.kind === 'armor' ? 1 : S.THINGS[clay?.thing ?? 0].ring; // clay: still known when the hit destroyed it
         const known = clay && clay.id === id, first = !clay?.stage; // an object hit as it is thrown has no picture yet
         if (clay) strike(clay, gone ? boom.hit : sim.objects[0].hit);
+        if (clay && sim.endless) clay.bites = [], clay.cracks = [], clay.marks = []; // it turns, but nothing marks it
         // One pattern for all of it, as a new one cuts the last one off.
         buzz([...(gone ? [40, 30, 90] : up ? [] : [15]), ...(up ? gone ? [120, 25, 60, 25] : [25, 60, 25] : [])]);
         hold = gone ? 0.11 : clay?.heavy ? 0.085 : 0.04;
@@ -979,7 +1002,7 @@ function frame(now) {
       acc -= S.FIXED_DT;
     }
     tellDue();
-    if (!beaten && best > 0 && sim.score > best && !(praise?.age <= 2.4)) {
+    if (!beaten && (sim.endless ? far > 0 && sim.top > far : best > 0 && sim.score > best) && !(praise?.age <= 2.4)) {
       beaten = true;
       praise = { title: 'RECORD BATTU !', color: gold, age: 0 };
       sound('level');
@@ -988,7 +1011,11 @@ function frame(now) {
       credits+=(sim.score-prevScore)*sim.pay;
       save();
     }
-    if (sim.top > peak && !sim.objects.length) {
+    if (sim.endless && sim.top > far && !sim.objects.length) {
+      far = sim.top;
+      save();
+    }
+    if (!sim.endless && sim.top > peak && !sim.objects.length) {
       peak = sim.top;
       save();
     }
@@ -997,7 +1024,8 @@ function frame(now) {
       prevLives = sim.lives;
       hurt = { age: 0 };
       pulse = 0.3; // the first beat comes once the broken one has fallen
-      if (sim.over && sim.score > best) {
+      if (sim.endless) record = sim.over && far > was.far;
+      else if (sim.over && sim.score > best) {
         best = sim.score;
         record = true;
         save();

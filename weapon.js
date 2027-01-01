@@ -79,10 +79,10 @@ function pose(index,age,aim) {
   const r=[-d[2],0,d[0]], n=Math.hypot(r[0],r[2]);
   r[0]/=n; r[2]/=n;
   const up=[r[1]*d[2]-r[2]*d[1],r[2]*d[0]-r[0]*d[2],r[0]*d[1]-r[1]*d[0]];
-  const cant=tilt+roll*kick, c=Math.cos(cant), s=Math.sin(cant);
+  const cant=tilt+roll*kick+(aim.roll ?? 0), c=Math.cos(cant), s=Math.sin(cant);
   const a=up.map((k,i)=>k*c-r[i]*s), b=r.map((k,i)=>k*c+up[i]*s);
   const gun=model(index), at=seat[index], z=at.z-push*kick;
-  const place=[(at.x-cx)*z/focal,(cy-at.y-low*(1-back)-(aim.drop ?? 0))*z/focal,-z];
+  const place=[(at.x-cx+(aim.side ?? 0))*z/focal,(cy-at.y-low*(1-back)-(aim.drop ?? 0))*z/focal,-z];
   const rows=[0,1,2].map(i=>[d[i],a[i],b[i]]);
   const t=rows.map((row,i)=>place[i]-row[0]*gun.rear-row[1]*BORE);
   const mid=rows.map((row,i)=>t[i]+row[0]*2.4);
@@ -120,19 +120,49 @@ export function ejected(index,{age,aim,id}) {
   return {at:r.map((row,i)=>row[0]*port[0]+row[1]*port[1]+row[2]*port[2]+from[i]+fly[i]),axis:luck(2.9)>.5?1:2,angle:t*(17+9*luck(5.1))};
 }
 
+// How each one is loaded, p from 0 to 1: the gun comes up and leans over to show it, and a jolt says it is in.
+const fed={4:[[.2,-3.4,2.6],[.35,.7,.5]],5:[[.4,4.6,1.6],[.4,1.15,0]]}; // one by one, from where to where
+function reloading(index,p) {
+  const go=(a,b)=>{ const x=Math.max(0,Math.min(1,(p-a)/(b-a))); return x*x*(3-2*x); };
+  const gun=model(index), jolt=at=>p>at?Math.exp(-26*(p-at)):0, pull=Math.max(0,1-Math.abs(p-.84)/.09);
+  // The magazine leaves below the picture: the gun steps aside to show it, a handgun more as it holds it in the grip.
+  const grip=index===0 || index===7, up=still?.matches?0:go(0,.12)-go(.88,1), move={drop:(grip?-64:-34)*up, roll:(grip?.62:.4)*up, side:(grip?-95:gun.groups.mag?-60:0)*up, slide:0, spin:0, parts:{}};
+  const {groups}=gun;
+  if(groups.cylinder) {
+    Object.assign(move.parts,{swing:(index===6?2.3:1.5)*(go(.08,.22)-go(.74,.86))});
+    move.spin=-4*Math.PI*go(.1,.9);
+    move.drop+=9*jolt(.84);
+  } else if(gun.hinge) {
+    Object.assign(move.parts,{open:.62*(go(.06,.22)-go(.76,.88)),shells:p<.4?2*go(.2,.36):2*(1-go(.44,.68))});
+    move.drop+=10*jolt(.86);
+  } else if(fed[index]) {
+    const n=WEAPONS[index].mag, k=(p-.12)/.66*n, [from,to]=fed[index];
+    if(k>0 && k<n) { const x=Math.min(1,k%1/.75), e=x*x*(3-2*x); if(x<1) move.shell={at:from.map((v,i)=>v+(to[i]-v)*e),axis:1,angle:0}; else move.drop+=4; }
+    move.slide=index===5?1.15*(go(.04,.12)-go(.82,.92)):1.15*pull;
+  } else {
+    const fall=Math.min(1,Math.max(0,(p-.06)/.24)), far=p<.36?fall*fall:1-go(.42,.62);
+    move.parts.mag=gun.loads?[5*(1-go(.56,.72)),-7*far,0]:[-1.5*far,-6*far,0];
+    move.drop+=12*jolt(.62);
+    if(!gun.loads) move.slide=(index===1?.8:1.15)*pull;
+  }
+  return move;
+}
+
 export function weapon(c,index,time,age,aim,kit,bullets=[],hot=false,shots=[]) {
   const gun=model(index), metal=finishes[kit.finish ?? index%COLORS];
-  const view=pose(index,age,aim);
+  const load=aim.reload>0?reloading(index,aim.reload):null;
+  const view=pose(index,age,load?{...aim,drop:load.drop,roll:load.roll,side:load.side}:aim);
   const hand=byHand[index], pull=Math.max(0,hand?1-Math.abs(age-hand)/.16:1-Math.abs(age-.05)/.05);
   const spent=shots.flatMap(shot=>{
     const flying=shot.weapon===index && ejected(index,shot);
     // From the space of the camera to that of the gun as it stands now.
     return flying?[{...flying,at:[0,1,2].map(k=>view.r.reduce((n,row,i)=>n+row[k]*(flying.at[i]-view.t[i]),0))}]:[];
   });
+  if(load?.shell) spent.push(load.shell);
   const step=Math.min(1,age*6);
   const parts=arrange(gun,kit,0,{
-    slide:(index===1?.8:1.15)*pull, spent,
-    turn:(step*step*(3-2*step)-1)*Math.PI/3,
+    slide:Math.max((index===1?.8:1.15)*pull,load?.slide ?? 0), spent, ...load?.parts,
+    turn:(step*step*(3-2*step)-1)*Math.PI/3+(load?.spin ?? 0),
     hammer:.6*Math.max(0,1-Math.abs(age-.1)/.09),
   });
   const cycle=time%13;

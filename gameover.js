@@ -50,7 +50,7 @@ function word(c,str,y,color,p) {
   text(c,str,CX,at,8,color,'center');
 }
 
-export function drawGameOver(c,age,{score,won,best,record,high,next,why,sent}) {
+export function drawGameOver(c,age,{title='SCORE',score,won,best,record,high,next,why,sent}) {
   const t=calm.matches?9:age;
   if(!shards) build();
   c.save();
@@ -82,8 +82,8 @@ export function drawGameOver(c,age,{score,won,best,record,high,next,why,sent}) {
       const s=burst<.8?4:2;
       c.fillRect(Math.round(CX+Math.cos(a)*d),Math.round(y+Math.sin(a)*d),s,s);
     }
-    text(c,'SCORE',CX,y-34,2,ink,'center');
-    text(c,'SCORE',CX,y-36,2,cream,'center');
+    text(c,title,CX,y-34,2,ink,'center');
+    text(c,title,CX,y-36,2,cream,'center');
     const digits=String(score), k=digits.length<4?8:6;
     text(c,digits,CX,y-10,k,ink,'center');
     text(c,digits,CX,y-15,k,cream,'center');
