@@ -541,18 +541,15 @@ function drawTarget(o) {
   if(o.flash>0) label('+'+o.hit.points,o.x-4,o.y+sim.cam-17*(o.grown ?? 1),o.hit.points>S.WEAPONS[o.hit.weapon].points?gold:white);
 }
 const still=()=>calm.matches || !shaking;
-// For a new player: where to tap, ahead of the thing, and the way it will go.
+// For a new player: where to tap.
 function drawLead(o) {
   if(o.launch>0 || o.vy<-90) return;
-  const p=S.leadOf(sim,o), x=Math.round(p.x), y=Math.round(p.y), r=still()?8:Math.round(8+1.5*Math.sin(last/110));
-  const fromY=o.y+sim.cam;
-  for(let i=1;i<4;i++) rect(white,o.x+(x-o.x)*i/4,fromY+(y-fromY)*i/4,1,1);
+  const x=Math.round(o.x), y=Math.round(o.y+sim.cam), r=still()?17:Math.round(17+1.5*Math.sin(last/110));
   for(const [color,d] of [[ink,1],[gold,0]]) for(const i of [-1,1]) for(const j of [-1,1]) {
     rect(color,x+i*r-(i>0?4:0),y+j*r+d,5,1);
     rect(color,x+i*r+d,y+j*r-(j>0?4:0),1,5);
   }
-  rect(gold,x-1,y-1,2,2);
-  outlined('VISER ICI',Math.max(26,Math.min(W-26,x)),y<fromY?y-r-9:y+r+5,1,gold); // on the far side from the thing, so as not to hide it
+  outlined('VISER ICI',Math.max(26,Math.min(W-26,x)),y+r+5,1,gold);
 }
 // Three small stars on a golden thing, each in its turn.
 function glints(x,y,size) {

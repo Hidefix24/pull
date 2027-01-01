@@ -22,7 +22,8 @@ export const AIM = 0.4; // seconds its arm is up before it throws
 export const MOST_SHOTS = 3;
 // The slow weapons, those without heat, must also shoot down what it throws: they hit it harder, and break its throws at once.
 const HEAVY = 1.9;
-const SHOT_R = 10, REST = 56;
+export const SHOT_R = 10;
+const REST = 56;
 const shotGap = (round) => Math.max(1.5, 1.8 - 0.05 * round);
 const shotTime = (round) => Math.max(2.2, 2.4 - 0.05 * round); // seconds to cross the picture
 // They come towards us.

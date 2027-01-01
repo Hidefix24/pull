@@ -1,5 +1,5 @@
 // Deterministic game core. No DOM, no timers: step() is a pure function of state.
-import { bossDue, startBoss, runBoss, hitBoss, bossScore } from './boss.js';
+import { bossDue, startBoss, runBoss, hitBoss, bossScore, BOSS_R, SHOT_R, shotSize } from './boss.js';
 
 export const W = 180;
 export const H = 320;
@@ -241,16 +241,6 @@ export function createSim(seed = 1, { spawning = true, events = true, thing = 0,
 // The first things a new player ever meets: they sink slowly, break soon and cost no life.
 export const LESSONS = 3;
 const SLOW = 0.4, SINK = 100, FRAIL = 0.4; // share of the weight, fastest fall in px/s, health
-// Where to tap so that the bullet meets the thing, with a moment for the finger.
-export function leadOf(s, o, finger = 0.1) {
-  const inside = (x) => (x < o.r ? 2 * o.r - x : x > W - o.r ? 2 * (W - o.r) - x : x); // it comes back from the walls
-  const pull = 0.5 * GRAVITY * (o.slow && o.vy > 0 ? SLOW : 1);
-  const at = (t) => ({ x: inside(o.x + o.vx * t), y: o.y + s.cam + Math.min(o.vy + pull * t, o.slow ? SINK : FALL) * t });
-  let p = at(finger);
-  for (let i = 0; i < 3; i++) p = at(finger + Math.hypot(p.x - MUZZLE.x, p.y - MUZZLE.y) / WEAPONS[s.weapon].speed);
-  return { x: Math.max(4, Math.min(W - 4, p.x)), y: Math.min(LAND_Y - 4, p.y) };
-}
-
 export function switchWeapon(s, wi) {
   if (!(wi >= 0 && wi < WEAPONS.length)) return;
   if (wi !== s.weapon) s.reloading = 0;
@@ -266,6 +256,12 @@ export function reload(s) {
   return true;
 }
 
+const SPREAD = 4.5;
+// What a finger can be put on, on the screen, nearest to us first.
+const aimed = (s) => s.boss
+  ? s.boss.gone === undefined ? [...s.boss.shots.map((o) => ({ o, y: o.y, r: SHOT_R * shotSize(o) })), { o: s.boss, y: s.boss.y, r: BOSS_R }] : []
+  : s.objects.filter((o) => !(o.kind === 'bomb' && o.launch > 0)).map((o) => ({ o, y: o.y + s.cam, r: o.r * closeness(o) * (o.grown ?? 1) }));
+
 export function shoot(s, x, y, origin = MUZZLE) {
   if (s.over || s.cooldown > 0) return null;
   const dx = x - origin.x;
@@ -278,18 +274,20 @@ export function shoot(s, x, y, origin = MUZZLE) {
     reload(s); // put down while it was empty
     return null;
   }
-  // The first pellet flies straight, the others around it.
-  const shot = s.nextId++;
+  // We stand in front of the field: a bullet flies away from us, over all that lies between, and strikes only where the finger was.
+  const shot = s.nextId++, fly = len / w.speed;
   const pellets = Array.from({ length: w.pellets ?? 1 }, (_, i) => {
-    const a = Math.atan2(dy, dx) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.035;
+    const a = i * 2.4, r = SPREAD * Math.sqrt(i), to = { x: x + r * Math.cos(a), y: y + r * Math.sin(a) }; // the first one dead centre, the others around it
     return {
       id: i ? s.nextId++ : shot,
       shot,
       origin, // for the drawing
       x: origin.x,
       y: origin.y,
-      vx: i ? Math.cos(a) * w.speed : (dx / len) * w.speed,
-      vy: i ? Math.sin(a) * w.speed : (dy / len) * w.speed,
+      to,
+      fly, // seconds before it is there
+      vx: (to.x - origin.x) / fly,
+      vy: (to.y - origin.y) / fly,
       weapon: s.weapon,
       ammo: s.ammo,
       target: s.objects[0]?.id,
@@ -630,10 +628,20 @@ function substep(s, h) {
 
   for (let i = s.bullets.length - 1; i >= 0; i--) {
     const b = s.bullets[i];
-    const ax = b.x;
-    const ay = b.y;
-    const bx = ax + b.vx * h;
-    const by = ay + b.vy * h;
+    // What the finger was put on is hit, however it moves meanwhile: the bullet goes with it.
+    const all = aimed(s), on = all.find(({ o }) => o === b.on?.o);
+    if (on) b.to = { x: on.o.x + b.on.x, y: on.y + b.on.y };
+    else {
+      const t = all.find(({ o, y, r }) => Math.hypot(b.to.x - o.x, b.to.y - y) <= r + loaded(b.weapon, b.ammo).radius);
+      b.on = t && { o: t.o, x: b.to.x - t.o.x, y: b.to.y - t.y };
+    }
+    b.fly -= h;
+    if (b.fly > 1e-9) {
+      b.x += ((b.to.x - b.x) * h) / (b.fly + h);
+      b.y += ((b.to.y - b.y) * h) / (b.fly + h);
+      continue;
+    }
+    const ax = (b.x = b.to.x), ay = (b.y = b.to.y), bx = ax, by = ay;
     if (s.boss && hitBoss(s, b, bx, by, loaded(b.weapon, b.ammo))) {
       s.bullets.splice(i, 1);
       continue;
@@ -706,15 +714,11 @@ function substep(s, h) {
       if (s.over) return;
       continue;
     }
-    b.x = bx;
-    b.y = by;
-    if (b.x < -4 || b.x > W + 4 || b.y < -4 || b.y > GROUND_Y + 4) {
-      s.bullets.splice(i, 1);
-      if (!WEAPONS[b.weapon].pellets) s.misses += 1;
-      // A shot is lost once its last pellet is out, and only if what it was meant for is still there.
-      const [o] = s.objects;
-      if (o && o.id === b.target && o.kind !== 'bomb' && o.shot !== b.shot && s.spared !== b.shot && !s.bullets.some((k) => k.shot === b.shot)) s.combo = 0;
-    }
+    s.bullets.splice(i, 1);
+    if (!WEAPONS[b.weapon].pellets) s.misses += 1;
+    // A shot is lost once its last pellet is out, and only if what it was meant for is still there.
+    const [o] = s.objects;
+    if (o && o.id === b.target && o.kind !== 'bomb' && o.shot !== b.shot && s.spared !== b.shot && !s.bullets.some((k) => k.shot === b.shot)) s.combo = 0;
   }
 }
 
